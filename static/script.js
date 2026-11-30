@@ -754,7 +754,6 @@ function saveMatchHistoryToProfile(room, match) {
 function renderMatchRatings(room, match, participants) {
   const target = document.querySelector('#match-ratings');
   if (!target) return;
-  const matchAspects = ['Teknik pukulan', 'Footwork', 'Kondisi fisik', 'Pengalaman bermain', 'Taktik', 'Sikap di lapangan'];
   const matchHistoryMarkup = renderMatchHistory(room);
   const ratingHistoryMarkup = renderRatingHistory(room);
   const players = [...match.teamA, ...match.teamB].filter(person => {
@@ -767,26 +766,28 @@ function renderMatchRatings(room, match, participants) {
     target.innerHTML = `<p class="match-empty">Tidak ada pemain lain yang dapat dinilai.</p>${matchHistoryMarkup}${ratingHistoryMarkup}`;
     return;
   }
-  target.innerHTML = `<div class="match-rating-list">${players.map((person, index) => `<div class="match-rating-item"><span>${escapeHtml(person.name)} <small>(rating peserta)</small></span><select data-rating-index="${index}" aria-label="Rating ${escapeHtml(person.name)}"><option value="">Rating umum</option>${[1,2,3,4,5].map(value => `<option value="${value}">${value} ★</option>`).join('')}</select><div class="match-rating-aspects"><strong>Nilai kemampuan</strong>${matchAspects.map((aspect, aspectIndex) => `<label><span>${aspect}</span><select data-aspect-index="${index}" data-aspect-key="${aspectIndex}" aria-label="${aspect} ${escapeHtml(person.name)}"><option value="">Nilai</option>${[1,2,3,4,5].map(value => `<option value="${value}">${value}/5</option>`).join('')}</select></label>`).join('')}</div></div>`).join('')}</div><button type="button" class="button match-save" id="save-match-ratings">Simpan penilaian</button>${matchHistoryMarkup}${ratingHistoryMarkup}`;
+  target.innerHTML = `<div class="match-rating-cards">${players.map((person, index) => `<article class="match-rating-card"><div class="match-rating-card-head"><div><small>Peserta</small><strong>${escapeHtml(person.name)}</strong></div><label>Rating peserta<select data-rating-index="${index}" aria-label="Rating ${escapeHtml(person.name)}"><option value="">Pilih rating</option>${[1,2,3,4,5].map(value => `<option value="${value}">${value} / 5</option>`).join('')}</select></label></div><table class="match-rating-summary"><tbody><tr><th>Nilai rating</th><td data-rating-summary="${index}">Belum diisi</td></tr><tr><th>Status</th><td data-rating-status="${index}">Menunggu penilaian</td></tr></tbody></table></article>`).join('')}</div><button type="button" class="button match-save" id="save-match-ratings">Simpan rating</button>${matchHistoryMarkup}${ratingHistoryMarkup}`;
+  target.querySelectorAll('[data-rating-index]').forEach(input => input.addEventListener('change', () => {
+    const summary = target.querySelector(`[data-rating-summary="${input.dataset.ratingIndex}"]`);
+    const status = target.querySelector(`[data-rating-status="${input.dataset.ratingIndex}"]`);
+    if (summary) summary.textContent = input.value ? `${input.value} / 5` : 'Belum diisi';
+    if (status) status.textContent = input.value ? 'Siap disimpan' : 'Menunggu penilaian';
+  }));
   target.querySelector('#save-match-ratings').addEventListener('click', () => {
     const ratings = [...target.querySelectorAll('[data-rating-index]')];
-    const aspectInputs = [...target.querySelectorAll('[data-aspect-index]')];
-    if (ratings.some(input => !input.value) || aspectInputs.some(input => !input.value)) { alert('Lengkapi rating umum dan semua penilaian kemampuan peserta.'); return; }
+    if (ratings.some(input => !input.value)) { alert('Lengkapi rating semua peserta.'); return; }
     const updated = getCreatedRooms();
     const stored = updated.find(item => item.title === room.title);
     const result = stored.matches?.find(item => item.id === match.id);
     result.ratings = players.map((person, index) => ({
       email: person.email, name: person.name, rating: Number(ratings[index].value),
-      skill: Number(ratings[index].value),
-      aspects: Object.fromEntries(matchAspects.map((aspect, aspectIndex) => [
-        aspect, Number(target.querySelector(`[data-aspect-index="${index}"][data-aspect-key="${aspectIndex}"]`).value),
-      ])),
+      skill: Number(ratings[index].value), aspects: {},
     }));
     result.ratedAt = new Date().toISOString();
     stored.participants = stored.participants || [];
     result.ratings.forEach(review => {
       const participant = [stored.renter, ...stored.participants].find(person => person && person.email === review.email);
-      if (participant) { participant.rating = review.rating.toFixed(1); participant.skillRating = review.skill; }
+      if (participant) { participant.rating = review.rating; participant.skillRating = review.skill; }
     });
     const persistRating = (room.id || room.serverId) ? fetch('/match-ratings', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -798,7 +799,7 @@ function renderMatchRatings(room, match, participants) {
     }) : Promise.resolve();
     persistRating.then(() => {
       saveCreatedRooms(updated);
-      target.innerHTML = `<div class="match-result">Penilaian berhasil disimpan. Rating dan skill peserta diperbarui.</div>${renderMatchHistory(stored)}${renderRatingHistory(stored)}`;
+      target.innerHTML = `<div class="match-result">Rating berhasil disimpan dan profile peserta diperbarui.</div>${renderMatchHistory(stored)}${renderRatingHistory(stored)}`;
     }).catch(error => alert(error.message));
   });
 }

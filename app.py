@@ -870,14 +870,12 @@ def save_match_ratings():
                 continue
             try:
                 stars = int(review.get("rating"))
-                aspect_scores = {str(key): int(value) for key, value in (review.get("aspects") or {}).items()}
-                skill = round(sum(aspect_scores.values()) / len(aspect_scores)) if aspect_scores else int(review.get("skill"))
             except (TypeError, ValueError):
                 return jsonify({"error": "invalid_rating_value"}), 400
-            if not 1 <= stars <= 5 or not 1 <= skill <= 5:
+            if not 1 <= stars <= 5:
                 return jsonify({"error": "invalid_rating_value"}), 400
-            if aspect_scores and (len(aspect_scores) != 6 or any(not 1 <= value <= 5 for value in aspect_scores.values())):
-                return jsonify({"error": "invalid_aspect_rating"}), 400
+            skill = stars
+            aspect_scores = {}
             target_id = target_ids[email]
             connection.execute(
                 "INSERT OR REPLACE INTO match_ratings (match_id, reviewer_id, target_user_id, stars, skill, aspect_scores, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -885,7 +883,7 @@ def save_match_ratings():
             )
             connection.execute(
                 "INSERT INTO received_ratings (user_id, reviewer, aspect, stars, review, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (target_id, user[1], "Match", stars, f"Skill {skill}/5", now),
+                (target_id, user[1], "Match", stars, f"Rating {stars}/5", now),
             )
             rated_user_ids.add(target_id)
         for target_id in rated_user_ids:
