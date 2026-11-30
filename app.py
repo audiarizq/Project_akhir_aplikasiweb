@@ -15,6 +15,17 @@ GOR_SADEWA_PHOTOS = (
     "Screenshot 2026-11-30 014902.png",
     "Screenshot 2026-11-30 015118.png",
 )
+GOR_FINARSIH_PHOTOS = (
+    "image1.png",
+    "image2.png",
+    "image3.png",
+)
+GOR_AREA_PHOTOS = (
+    "image1.png",
+    "image2.png",
+    "image3.png",
+)
+VENUE_IMAGE_DIRECTORIES = {"gorsadewa", "gorfinarsih", "gorarea"}
 
 
 def _number(value):
@@ -137,6 +148,16 @@ def init_database():
                 FOREIGN KEY (user_id) REFERENCES users(id)
             )
         """)
+        profile_columns = {row[1] for row in connection.execute("PRAGMA table_info(profiles)").fetchall()}
+        if "self_score" not in profile_columns:
+            connection.execute("ALTER TABLE profiles ADD COLUMN self_score REAL")
+        if "self_level" not in profile_columns:
+            connection.execute("ALTER TABLE profiles ADD COLUMN self_level TEXT")
+        if "self_assessment" not in profile_columns:
+            connection.execute("ALTER TABLE profiles ADD COLUMN self_assessment TEXT")
+        connection.execute("UPDATE profiles SET self_score = score WHERE self_score IS NULL")
+        connection.execute("UPDATE profiles SET self_level = level WHERE self_level IS NULL")
+        connection.execute("UPDATE profiles SET self_assessment = assessment WHERE self_assessment IS NULL")
         connection.execute("""
             CREATE TABLE IF NOT EXISTS match_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -232,6 +253,7 @@ def init_database():
                 target_user_id INTEGER NOT NULL,
                 stars INTEGER NOT NULL,
                 skill INTEGER NOT NULL,
+                aspect_scores TEXT NOT NULL DEFAULT '{}',
                 created_at TEXT NOT NULL,
                 UNIQUE (match_id, reviewer_id, target_user_id),
                 FOREIGN KEY (match_id) REFERENCES room_matches(id),
@@ -239,6 +261,9 @@ def init_database():
                 FOREIGN KEY (target_user_id) REFERENCES users(id)
             )
         """)
+        rating_columns = {row[1] for row in connection.execute("PRAGMA table_info(match_ratings)").fetchall()}
+        if "aspect_scores" not in rating_columns:
+            connection.execute("ALTER TABLE match_ratings ADD COLUMN aspect_scores TEXT NOT NULL DEFAULT '{}'")
 
 
 def load_players():
@@ -269,6 +294,40 @@ def load_players():
             "reviews": row[8] or 0, "rating": round(row[9], 1) if row[9] else 0,
         })
     return players
+
+
+def recalculate_profile_rating(connection, user_id):
+    profile = connection.execute(
+        "SELECT self_score, self_assessment FROM profiles WHERE user_id = ?", (user_id,)
+    ).fetchone()
+    if not profile:
+        return
+    self_score = float(profile[0] or 0)
+    baseline = json.loads(profile[1]) if profile[1] else {"groups": {}}
+    baseline_groups = baseline.get("groups", {})
+    rating_rows = connection.execute(
+        "SELECT stars, aspect_scores FROM match_ratings WHERE target_user_id = ?", (user_id,)
+    ).fetchall()
+    received_average = sum(row[0] for row in rating_rows) / len(rating_rows) if rating_rows else None
+    final_score = self_score if received_average is None else round(self_score * 0.30 + received_average * 0.70, 2)
+    level = "Pemula" if final_score < 2.5 else "Menengah" if final_score < 3.75 else "Jago"
+    effective_groups = dict(baseline_groups)
+    for aspect in baseline_groups:
+        aspect_values = []
+        for _, aspect_json in rating_rows:
+            try:
+                aspect_values.append(float(json.loads(aspect_json or "{}").get(aspect)))
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+        if aspect_values:
+            effective_groups[aspect] = round(float(baseline_groups[aspect]) * 0.30 + sum(aspect_values) / len(aspect_values) * 0.70, 2)
+    baseline["groups"] = effective_groups
+    connection.execute(
+        "UPDATE profiles SET score = ?, level = ?, assessment = ? WHERE user_id = ?",
+        (final_score, level, json.dumps(baseline), user_id),
+    )
+
+
 init_database()
 
 
@@ -277,11 +336,19 @@ def index():
     rooms = _all_room_payloads()
     courts = load_courts() or fallback_courts()
     for court in courts:
-        court["photos"] = (
-            [url_for("venue_image", filename=filename) for filename in GOR_SADEWA_PHOTOS]
-            if court.get("name", "").casefold() == "gor sadewa jogja badminton"
-            else []
-        )
+        venue_name = court.get("name", "").casefold()
+        if venue_name == "gor sadewa jogja badminton":
+            photo_folder, photo_names = "gorsadewa", GOR_SADEWA_PHOTOS
+        elif venue_name == "gor finarsih (jaya raya satria)":
+            photo_folder, photo_names = "gorfinarsih", GOR_FINARSIH_PHOTOS
+        elif venue_name == "gor area badminton":
+            photo_folder, photo_names = "gorarea", GOR_AREA_PHOTOS
+        else:
+            photo_folder, photo_names = "", ()
+        court["photos"] = [
+            url_for("venue_image", filename=f"{photo_folder}/{filename}")
+            for filename in photo_names
+        ]
     return render_template(
         "index.html", rooms=rooms, courts=courts, players=load_players(),
         user=logged_in_user(),
@@ -408,7 +475,7 @@ def api_profile_match_ratings():
         for match in matches:
             ratings = connection.execute(
                 "SELECT u.email, u.full_name, mr.stars, mr.skill FROM match_ratings mr "
-                "JOIN users u ON u.id = mr.target_user_id WHERE mr.match_id = ? AND mr.reviewer_id = ?",
+                "JOIN users u ON u.id = mr.reviewer_id WHERE mr.match_id = ? AND mr.target_user_id = ?",
                 (match[0], user[0]),
             ).fetchall()
             if not ratings:
@@ -528,6 +595,9 @@ def api_complete_room(room_id):
 
 @app.get("/venue-images/<path:filename>")
 def venue_image(filename):
+    path_parts = Path(filename).parts
+    if len(path_parts) > 1 and path_parts[0] in VENUE_IMAGE_DIRECTORIES:
+        return send_from_directory(DATA_DIR / path_parts[0], "/".join(path_parts[1:]))
     return send_from_directory(DATA_DIR / "gorsadewa", filename)
 
 
@@ -608,8 +678,8 @@ def profile():
             "WHERE user_id = ? ORDER BY id DESC", (user[0],)
         ).fetchall()
         rating_activity_count = connection.execute(
-            "SELECT COUNT(*) FROM match_ratings WHERE reviewer_id = ? OR target_user_id = ?",
-            (user[0], user[0]),
+            "SELECT COUNT(*) FROM match_ratings WHERE target_user_id = ?",
+            (user[0],),
         ).fetchone()[0]
 
     assessment = json.loads(profile_data[2]) if profile_data else None
@@ -617,9 +687,8 @@ def profile():
     current_score = profile_data[1] if profile_data else 0
     current_level = profile_data[0] if profile_data else "Belum dinilai"
     if ratings:
-        current_score = round(sum(rating[2] for rating in ratings) / len(ratings), 2)
-        current_level = "Pemula" if current_score < 2.5 else "Menengah" if current_score < 3.75 else "Jago"
-        assessment_groups = {**assessment_groups, "Rating pertandingan": current_score}
+        received_average = round(sum(rating[2] for rating in ratings) / len(ratings), 2)
+        assessment_groups = {**assessment_groups, "Rating pertandingan": received_average}
     wins = sum(1 for match in matches if match[3] == "Menang")
     losses = sum(1 for match in matches if match[3] == "Kalah")
     score_for = 0
@@ -760,25 +829,33 @@ def save_match_ratings():
             ).fetchall()
         }
         now = datetime.now().isoformat()
+        rated_user_ids = set()
         for review in reviews:
             email = str(review.get("email") or "").strip().lower()
             if not email or email not in target_ids or target_ids[email] == user[0]:
                 continue
             try:
-                stars, skill = int(review.get("rating")), int(review.get("skill"))
+                stars = int(review.get("rating"))
+                aspect_scores = {str(key): int(value) for key, value in (review.get("aspects") or {}).items()}
+                skill = round(sum(aspect_scores.values()) / len(aspect_scores)) if aspect_scores else int(review.get("skill"))
             except (TypeError, ValueError):
                 return jsonify({"error": "invalid_rating_value"}), 400
             if not 1 <= stars <= 5 or not 1 <= skill <= 5:
                 return jsonify({"error": "invalid_rating_value"}), 400
+            if aspect_scores and (len(aspect_scores) != 6 or any(not 1 <= value <= 5 for value in aspect_scores.values())):
+                return jsonify({"error": "invalid_aspect_rating"}), 400
             target_id = target_ids[email]
             connection.execute(
-                "INSERT OR REPLACE INTO match_ratings (match_id, reviewer_id, target_user_id, stars, skill, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (match_id, user[0], target_id, stars, skill, now),
+                "INSERT OR REPLACE INTO match_ratings (match_id, reviewer_id, target_user_id, stars, skill, aspect_scores, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (match_id, user[0], target_id, stars, skill, json.dumps(aspect_scores), now),
             )
             connection.execute(
                 "INSERT INTO received_ratings (user_id, reviewer, aspect, stars, review, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                 (target_id, user[1], "Match", stars, f"Skill {skill}/5", now),
             )
+            rated_user_ids.add(target_id)
+        for target_id in rated_user_ids:
+            recalculate_profile_rating(connection, target_id)
     return jsonify({"saved": True})
 
 
@@ -821,9 +898,10 @@ def save_assessment():
     with sqlite3.connect(DATABASE) as connection:
         connection.execute(
             "INSERT OR REPLACE INTO profiles "
-            "(user_id, level, score, assessment, completed_at) VALUES (?, ?, ?, ?, ?)",
-            (user[0], level, score, json.dumps(saved_data), datetime.now().isoformat()),
+            "(user_id, level, score, assessment, completed_at, self_score, self_level, self_assessment) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (user[0], level, score, json.dumps(saved_data), datetime.now().isoformat(), score, level, json.dumps(saved_data)),
         )
+        recalculate_profile_rating(connection, user[0])
     flash("Penilaian awal berhasil disimpan. Selamat datang di profilmu!", "success")
     return redirect(url_for("profile"))
 

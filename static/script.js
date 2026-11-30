@@ -488,11 +488,6 @@ document.querySelector('#checkout-form').addEventListener('submit', event => {
   }).catch(error => alert(error.message));
 });
 
-document.querySelector('#landing-search-form').addEventListener('submit', event => {
-  event.preventDefault();
-  window.location.hash = '#rooms';
-});
-
 fieldsFilter.addEventListener('submit', event => {
   event.preventDefault();
   const location = document.querySelector('#court-location').value.trim().toLowerCase();
@@ -684,6 +679,7 @@ function saveMatchHistoryToProfile(room, match) {
 function renderMatchRatings(room, match, participants) {
   const target = document.querySelector('#match-ratings');
   if (!target) return;
+  const matchAspects = ['Teknik pukulan', 'Footwork', 'Kondisi fisik', 'Pengalaman bermain', 'Taktik', 'Sikap di lapangan'];
   const matchHistoryMarkup = renderMatchHistory(room);
   const ratingHistoryMarkup = renderRatingHistory(room);
   const players = [...match.teamA, ...match.teamB].filter(person => {
@@ -696,14 +692,21 @@ function renderMatchRatings(room, match, participants) {
     target.innerHTML = `<p class="match-empty">Tidak ada pemain lain yang dapat dinilai.</p>${matchHistoryMarkup}${ratingHistoryMarkup}`;
     return;
   }
-  target.innerHTML = `<div class="match-rating-list">${players.map((person, index) => `<label class="match-rating-item"><span>${escapeHtml(person.name)} <small>(rating & skill)</small></span><select data-rating-index="${index}" aria-label="Rating ${escapeHtml(person.name)}"><option value="">Rating</option>${[1,2,3,4,5].map(value => `<option value="${value}">${value} ★</option>`).join('')}</select><select data-skill-index="${index}" aria-label="Skill ${escapeHtml(person.name)}"><option value="">Skill</option>${[1,2,3,4,5].map(value => `<option value="${value}">${value}/5</option>`).join('')}</select></label>`).join('')}</div><button type="button" class="button match-save" id="save-match-ratings">Simpan penilaian</button>${matchHistoryMarkup}${ratingHistoryMarkup}`;
+  target.innerHTML = `<div class="match-rating-list">${players.map((person, index) => `<div class="match-rating-item"><span>${escapeHtml(person.name)} <small>(rating peserta)</small></span><select data-rating-index="${index}" aria-label="Rating ${escapeHtml(person.name)}"><option value="">Rating umum</option>${[1,2,3,4,5].map(value => `<option value="${value}">${value} ★</option>`).join('')}</select><div class="match-rating-aspects"><strong>Nilai kemampuan</strong>${matchAspects.map((aspect, aspectIndex) => `<label><span>${aspect}</span><select data-aspect-index="${index}" data-aspect-key="${aspectIndex}" aria-label="${aspect} ${escapeHtml(person.name)}"><option value="">Nilai</option>${[1,2,3,4,5].map(value => `<option value="${value}">${value}/5</option>`).join('')}</select></label>`).join('')}</div></div>`).join('')}</div><button type="button" class="button match-save" id="save-match-ratings">Simpan penilaian</button>${matchHistoryMarkup}${ratingHistoryMarkup}`;
   target.querySelector('#save-match-ratings').addEventListener('click', () => {
     const ratings = [...target.querySelectorAll('[data-rating-index]')];
-    if (ratings.some(input => !input.value) || [...target.querySelectorAll('[data-skill-index]')].some(input => !input.value)) { alert('Lengkapi rating dan skill semua peserta.'); return; }
+    const aspectInputs = [...target.querySelectorAll('[data-aspect-index]')];
+    if (ratings.some(input => !input.value) || aspectInputs.some(input => !input.value)) { alert('Lengkapi rating umum dan semua penilaian kemampuan peserta.'); return; }
     const updated = getCreatedRooms();
     const stored = updated.find(item => item.title === room.title);
     const result = stored.matches?.find(item => item.id === match.id);
-    result.ratings = players.map((person, index) => ({ email: person.email, name: person.name, rating: Number(ratings[index].value), skill: Number(target.querySelector(`[data-skill-index="${index}"]`).value) }));
+    result.ratings = players.map((person, index) => ({
+      email: person.email, name: person.name, rating: Number(ratings[index].value),
+      skill: Number(ratings[index].value),
+      aspects: Object.fromEntries(matchAspects.map((aspect, aspectIndex) => [
+        aspect, Number(target.querySelector(`[data-aspect-index="${index}"][data-aspect-key="${aspectIndex}"]`).value),
+      ])),
+    }));
     result.ratedAt = new Date().toISOString();
     stored.participants = stored.participants || [];
     result.ratings.forEach(review => {
