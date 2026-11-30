@@ -22,6 +22,9 @@ const roomsFilter = document.querySelector('#rooms-filter-form');
 const roomDetail = document.querySelector('#room-detail');
 let roomCards = document.querySelectorAll('.all-room-card, .created-featured-room');
 let serverRooms = [];
+let roomLocationRanking = null;
+let locationPickerMap = null;
+let locationPickerMarker = null;
 const fieldsFilter = document.querySelector('#fields-filter-form');
 const courtCards = document.querySelectorAll('.court-option');
 const playersFilter = document.querySelector('#players-filter-form');
@@ -73,6 +76,9 @@ function appendCreatedRoom(room) {
   card.className = 'room-card all-room-card';
   card.dataset.createdRoom = 'true';
   card.dataset.roomId = room.id || room.serverId || '';
+  card.dataset.venueId = room.venueId || '';
+  card.dataset.venueName = room.venueName || room.place || '';
+  card.dataset.address = room.address || '';
   card.dataset.title = room.title;
   card.dataset.location = room.place.toLowerCase();
   card.dataset.place = room.place;
@@ -86,7 +92,7 @@ function appendCreatedRoom(room) {
   card.dataset.mode = room.mode;
   card.dataset.capacity = room.capacity;
   card.dataset.ownerEmail = room.renter?.email || room.ownerEmail || '';
-  card.innerHTML = `<div class="room-image ${room.tone}"><span class="court-label">BADMIMATE<br><b>OPEN PLAY</b></span><span class="level-pill">${escapeHtml(room.level)}</span></div><div class="room-content"><h3>${escapeHtml(room.title)}</h3><p>📍 ${escapeHtml(room.place)}</p><div class="room-meta"><span>◷ ${escapeHtml(room.dateLabel || room.date)}<br><small>${escapeHtml(room.time)}</small></span><strong>${escapeHtml(room.pricePerPerson || room.price)}<small>/orang</small></strong></div><div class="room-footer"><span class="mini-avatars">● ● ●</span><span class="slots">${escapeHtml(room.slots)}</span><a href="#rooms/${encodeURIComponent(room.title)}">Gabung ↗</a></div></div>`;
+  card.innerHTML = `<div class="room-image ${room.tone}"><span class="court-label">BADMIMATE<br><b>OPEN PLAY</b></span><span class="level-pill">${escapeHtml(room.level)}</span></div><div class="room-content"><h3>${escapeHtml(room.title)}</h3><p>📍 ${escapeHtml(room.place)}</p><div class="room-meta"><span>◷ ${escapeHtml(room.dateLabel || room.date)}<br><small>${escapeHtml(room.time)}</small></span><strong>${escapeHtml(room.pricePerPerson || room.price)}<small>/orang</small></strong></div><div class="room-footer"><span class="mini-avatars">● ● ●</span><span class="slots">${escapeHtml(room.slots)}</span><span class="room-distance"></span><a href="#rooms/${encodeURIComponent(room.title)}">Gabung ↗</a></div></div>`;
   grid.prepend(card);
   const featuredCard = card.cloneNode(true);
   featuredCard.dataset.createdRoom = 'true';
@@ -260,19 +266,81 @@ async function initializeFieldMap(court) {
 }
 
 function filterRooms() {
-  const location = document.querySelector('#room-location').value.trim().toLowerCase();
-  const level = document.querySelector('#room-level').value;
-  const date = document.querySelector('#room-date').value;
-  const cards = document.querySelectorAll('.all-room-card');
+  const location = roomLocationRanking ? '' : document.querySelector('#room-location').value.trim().toLowerCase();
+  const cards = [...document.querySelectorAll('.all-room-card')];
   let visible = 0;
   cards.forEach(card => {
-    const matches = (!location || card.dataset.location.includes(location)) &&
-      (!level || card.dataset.level === level) && (!date || card.dataset.date === date);
+    const matches = !location || card.dataset.location.includes(location);
     card.hidden = !matches;
+    const distance = roomLocationRanking?.get(card.dataset.venueId);
+    const distanceElement = card.querySelector('.room-distance');
+    if (distanceElement) distanceElement.textContent = distance === undefined ? '' : `${distance.toFixed(2)} km`;
     if (matches) visible += 1;
   });
+  if (roomLocationRanking) {
+    cards.sort((first, second) => (roomLocationRanking.get(first.dataset.venueId) ?? Number.POSITIVE_INFINITY) - (roomLocationRanking.get(second.dataset.venueId) ?? Number.POSITIVE_INFINITY));
+    const grid = document.querySelector('#all-room-grid');
+    cards.forEach(card => grid.appendChild(card));
+  }
   document.querySelector('#room-count').textContent = `${visible} room tersedia`;
   document.querySelector('#rooms-empty').classList.toggle('visible', visible === 0);
+}
+
+function closeLocationPicker() {
+  const modal = document.querySelector('#location-picker');
+  if (locationPickerMap) {
+    locationPickerMap.remove();
+    locationPickerMap = null;
+    locationPickerMarker = null;
+  }
+  if (modal) modal.remove();
+}
+
+function applyRoomLocation(latitude, longitude) {
+  fetch(`/api/nearest-gors?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}`)
+    .then(async response => {
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Lokasi tidak dapat diproses.');
+      roomLocationRanking = new Map((data.recommendations || []).map(item => [item.id, item.distance_km]));
+      document.querySelector('#room-location').value = `Lokasi dipilih (${Number(latitude).toFixed(4)}, ${Number(longitude).toFixed(4)})`;
+      filterRooms();
+      closeLocationPicker();
+    }).catch(error => alert(error.message));
+}
+
+function openLocationPicker() {
+  if (document.querySelector('#location-picker')) return;
+  const modal = document.createElement('div');
+  modal.id = 'location-picker';
+  modal.className = 'location-picker-overlay';
+  modal.innerHTML = `<div class="location-picker-card"><div class="location-picker-head"><div><p class="eyebrow">Cari room terdekat</p><h2>Pilih lokasi kamu</h2></div><button type="button" class="location-picker-close" aria-label="Tutup">×</button></div><p class="location-picker-help">Gunakan lokasi perangkat atau klik titik pada peta.</p><div id="location-picker-map" class="location-picker-map"></div><div class="location-picker-actions"><button type="button" class="button location-use-gps">Gunakan lokasi saya</button><button type="button" class="button location-confirm" disabled>Pakai lokasi ini</button></div></div>`;
+  document.body.appendChild(modal);
+  modal.querySelector('.location-picker-close').addEventListener('click', closeLocationPicker);
+  if (typeof L === 'undefined') {
+    modal.querySelector('.location-picker-help').textContent = 'Peta belum tersedia. Silakan muat ulang halaman.';
+    return;
+  }
+  locationPickerMap = L.map('location-picker-map').setView([-7.7956, 110.3695], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(locationPickerMap);
+  let selectedCoordinates = null;
+  const setLocation = (latitude, longitude) => {
+    selectedCoordinates = [latitude, longitude];
+    if (locationPickerMarker) locationPickerMarker.setLatLng(selectedCoordinates);
+    else locationPickerMarker = L.marker(selectedCoordinates).addTo(locationPickerMap);
+    modal.querySelector('.location-confirm').disabled = false;
+  };
+  locationPickerMap.on('click', event => setLocation(event.latlng.lat, event.latlng.lng));
+  modal.querySelector('.location-use-gps').addEventListener('click', () => {
+    if (!navigator.geolocation) { alert('Browser tidak mendukung deteksi lokasi.'); return; }
+    navigator.geolocation.getCurrentPosition(position => {
+      const { latitude, longitude } = position.coords;
+      locationPickerMap.setView([latitude, longitude], 14);
+      setLocation(latitude, longitude);
+    }, () => alert('Izin lokasi tidak diberikan. Silakan pilih titik di peta.'));
+  });
+  modal.querySelector('.location-confirm').addEventListener('click', () => {
+    if (selectedCoordinates) applyRoomLocation(...selectedCoordinates);
+  });
 }
 
 function parseClock(value) {
@@ -449,8 +517,15 @@ function setupBooking(fieldDetail, venue, courts) {
 
 roomsFilter.addEventListener('submit', event => {
   event.preventDefault();
+  if (!roomLocationRanking) {
+    openLocationPicker();
+    return;
+  }
   filterRooms();
 });
+
+document.querySelector('#room-location').addEventListener('click', openLocationPicker);
+document.querySelector('#room-location-button').addEventListener('click', openLocationPicker);
 
 document.addEventListener('click', event => {
   const card = event.target.closest('.all-room-card');
@@ -850,8 +925,10 @@ function updatePageFromHash() {
     playerDetail.innerHTML = `<a class="player-back" href="#players">← Kembali ke daftar player</a><div class="player-detail-head"><div class="player-avatar large">${player.name.slice(0, 1).toUpperCase()}</div><div><div class="eyebrow">Profil player</div><h2>${player.name}</h2><span class="level-pill">${player.level}</span></div></div><div class="player-stats"><div><strong>${Number(player.score).toFixed(2)}</strong><span>Skor kemampuan</span></div><div><strong>${player.matches}</strong><span>Total match</span></div><div><strong>${player.wins}</strong><span>Menang</span></div><div><strong>${player.losses}</strong><span>Kalah</span></div><div><strong>★ ${player.rating || '—'}</strong><span>${player.reviews} rating</span></div></div><h3>Kemampuan bermain</h3><div class="ability-list">${groups.length ? groups.map(([name, value]) => `<div><span>${name}</span><b>${Number(value).toFixed(1)} / 5</b><i><em style="width:${Number(value) / 5 * 100}%"></em></i></div>`).join('') : '<p class="court-detail-empty">Player belum mengisi penilaian kemampuan.</p>'}</div>`;
   } else playerDetail.innerHTML = '';
   if (selectedRoom) {
-    const roomRequirement = selectedRoom.dataset.requirement || 'Room open play untuk pemain badminton yang ingin bermain bersama dengan level yang sesuai.';
-    const roomCapacity = selectedRoom.dataset.capacity ? `${selectedRoom.dataset.capacity} orang` : selectedRoom.dataset.slots;
+      const roomRequirement = selectedRoom.dataset.requirement || 'Room open play untuk pemain badminton yang ingin bermain bersama dengan level yang sesuai.';
+      const roomCapacity = selectedRoom.dataset.capacity ? `${selectedRoom.dataset.capacity} orang` : selectedRoom.dataset.slots;
+      const venueName = selectedRoom.dataset.venueName || selectedRoom.dataset.place || 'Informasi GOR belum tersedia';
+      const venueAddress = selectedRoom.dataset.address || selectedRoom.dataset.place || 'Alamat belum tersedia';
      const storedRoom = findCreatedRoom(selectedRoom.dataset.title);
      const isRoomOwner = currentUserEmail && selectedRoom.dataset.ownerEmail && currentUserEmail === selectedRoom.dataset.ownerEmail.trim().toLowerCase();
       const currentPending = storedRoom?.joinRequests?.some(person => person.email === currentUserEmail);
@@ -873,8 +950,11 @@ function updatePageFromHash() {
          ? `<div class="room-match-box"><div><p class="eyebrow">Siap bertanding?</p><h3>Catat hasil match di room ini</h3><p>Pilih pemain, masukkan skor, dan beri penilaian setelah pertandingan.</p></div><a class="button room-match-link" href="#match/${encodeURIComponent(selectedRoom.dataset.title)}">Buka Match <b>↗</b></a></div>`
          : '';
      const pricePerPerson = storedRoom?.pricePerPerson || selectedRoom.dataset.price;
-     const totalPrice = storedRoom?.total ? money(storedRoom.total) : pricePerPerson;
-         roomDetail.innerHTML = `<div class="room-detail-grid"><div class="room-detail-main"><a class="room-detail-back" href="#rooms">← Kembali ke daftar room</a><div class="eyebrow">Detail room</div><h2>${escapeHtml(selectedRoom.dataset.title)}</h2><p class="room-detail-place">📍 ${escapeHtml(selectedRoom.dataset.place)}</p><div class="room-detail-info"><span>◷ ${escapeHtml(selectedRoom.dataset.dateLabel)}<small>${escapeHtml(selectedRoom.dataset.time)}</small></span><span>◉ Level ${escapeHtml(selectedRoom.dataset.level)}</span><span>👥 Kapasitas<small>${escapeHtml(roomCapacity)}</small></span><strong>${escapeHtml(pricePerPerson)}<small>/orang</small></strong></div><div class="room-detail-requirement"><strong>Deskripsi / syarat</strong><p>${escapeHtml(roomRequirement)}</p></div>${participantInfo}${pendingMarkup}${roomAction}</div><aside class="room-detail-fee"><h3>Rincian Biaya</h3><div class="room-fee-line"><span>Biaya main bareng</span><b>${escapeHtml(pricePerPerson)}</b></div><div class="room-fee-line"><span>Jumlah peserta</span><b>1 orang</b></div><div class="room-fee-total"><span>Total bayar</span><strong>${escapeHtml(pricePerPerson)}</strong></div><small class="room-fee-note">Harga dihitung per orang. Total booking lapangan: ${escapeHtml(totalPrice)}</small></aside></div>${matchBox}`;
+      const totalPrice = storedRoom?.total ? money(storedRoom.total) : pricePerPerson;
+      const venueInfo = `<section class="room-detail-venue"><p class="eyebrow">Informasi lapangan</p><h3>${escapeHtml(venueName)}</h3><p>📍 ${escapeHtml(venueAddress)}</p></section>`;
+          roomDetail.innerHTML = `<div class="room-detail-grid"><div class="room-detail-main"><a class="room-detail-back" href="#rooms">← Kembali ke daftar room</a><div class="eyebrow">Detail room</div><h2>${escapeHtml(selectedRoom.dataset.title)}</h2><p class="room-detail-place">📍 ${escapeHtml(selectedRoom.dataset.place)}</p><div class="room-detail-info"><span>◷ ${escapeHtml(selectedRoom.dataset.dateLabel)}<small>${escapeHtml(selectedRoom.dataset.time)}</small></span><span>◉ Level ${escapeHtml(selectedRoom.dataset.level)}</span><span>👥 Kapasitas<small>${escapeHtml(roomCapacity)}</small></span><strong>${escapeHtml(pricePerPerson)}<small>/orang</small></strong></div><div class="room-detail-requirement"><strong>Deskripsi / syarat</strong><p>${escapeHtml(roomRequirement)}</p></div>${participantInfo}${pendingMarkup}${roomAction}</div><aside class="room-detail-fee">${venueInfo}<div class="room-fee-heading"><p class="eyebrow">Biaya room</p><h3>Rincian Biaya</h3></div><div class="room-fee-line"><span>Biaya main bareng</span><b>${escapeHtml(pricePerPerson)}</b></div><div class="room-fee-line"><span>Jumlah peserta</span><b>1 orang</b></div><div class="room-fee-total"><span>Total bayar</span><strong>${escapeHtml(pricePerPerson)}</strong></div><small class="room-fee-note">Harga dihitung per orang. Total booking lapangan: ${escapeHtml(totalPrice)}</small></aside></div>${matchBox}`;
+          const roomBackLink = roomDetail.querySelector('.room-detail-back');
+          if (roomBackLink) roomBackLink.remove();
   } else {
     roomDetail.innerHTML = '';
   }

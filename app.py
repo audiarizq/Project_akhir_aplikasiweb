@@ -1,5 +1,6 @@
 import csv
 import json
+import math
 import sqlite3
 from pathlib import Path
 from datetime import datetime
@@ -449,6 +450,39 @@ def _all_room_payloads(include_completed=False, user_id=None):
 @app.get("/api/rooms")
 def api_rooms():
     return jsonify({"rooms": _all_room_payloads()})
+
+
+@app.get("/api/nearest-gors")
+def api_nearest_gors():
+    try:
+        latitude = float(request.args.get("latitude"))
+        longitude = float(request.args.get("longitude"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "invalid_coordinates"}), 400
+    if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+        return jsonify({"error": "invalid_coordinates"}), 400
+
+    def distance_km(target_latitude, target_longitude):
+        earth_radius = 6371
+        lat_delta = math.radians(target_latitude - latitude)
+        lon_delta = math.radians(target_longitude - longitude)
+        value = (math.sin(lat_delta / 2) ** 2 +
+                 math.cos(math.radians(latitude)) * math.cos(math.radians(target_latitude)) *
+                 math.sin(lon_delta / 2) ** 2)
+        return earth_radius * 2 * math.atan2(math.sqrt(value), math.sqrt(1 - value))
+
+    recommendations = []
+    for venue in load_courts() or []:
+        if venue.get("latitude") is None or venue.get("longitude") is None:
+            continue
+        recommendations.append({
+            "id": venue["id"], "name": venue["name"], "location": venue["location"],
+            "address": venue.get("address", ""), "latitude": venue["latitude"],
+            "longitude": venue["longitude"],
+            "distance_km": round(distance_km(venue["latitude"], venue["longitude"]), 2),
+        })
+    recommendations.sort(key=lambda item: item["distance_km"])
+    return jsonify({"recommendations": recommendations})
 
 
 @app.get("/api/profile/rooms")
