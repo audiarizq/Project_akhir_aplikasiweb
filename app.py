@@ -1,4 +1,3 @@
-import csv
 import json
 import math
 import sqlite3
@@ -7,128 +6,24 @@ from datetime import datetime
 
 from flask import Flask, flash, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 
+from config import (
+    DATA_DIR,
+    DATABASE,
+    GOR_AREA_PHOTOS,
+    GOR_FINARSIH_PHOTOS,
+    GOR_SADEWA_PHOTOS,
+    SECRET_KEY,
+    VENUE_IMAGE_DIRECTORIES,
+)
+from database import get_connection
+from services.venue_service import _number, fallback_courts, load_courts
+
 app = Flask(__name__)
-app.secret_key = "badmimate-development-key"
-DATABASE = Path(__file__).with_name("badmimate.db")
-DATA_DIR = Path(__file__).with_name("data")
-GOR_SADEWA_PHOTOS = (
-    "image.png",
-    "Screenshot 2026-11-30 014902.png",
-    "Screenshot 2026-11-30 015118.png",
-)
-GOR_FINARSIH_PHOTOS = (
-    "image1.png",
-    "image2.png",
-    "image3.png",
-)
-GOR_AREA_PHOTOS = (
-    "image1.png",
-    "image2.png",
-    "image3.png",
-)
-VENUE_IMAGE_DIRECTORIES = {"gorsadewa", "gorfinarsih", "gorarea"}
-
-
-def _number(value):
-    try:
-        return float(value) if value not in (None, "") else None
-    except (TypeError, ValueError):
-        return None
-
-
-def _format_price(value):
-    amount = _number(value)
-    return f"Rp{amount:,.0f}".replace(",", ".") if amount is not None else ""
-
-
-def _price_label(lapangan):
-    minimum = _format_price(lapangan.get("harga_per_jam_min"))
-    maximum = _format_price(lapangan.get("harga_per_jam_max"))
-    if minimum and maximum and minimum != maximum:
-        return f"{minimum}–{maximum}"
-    return minimum or maximum or "Hubungi pengelola"
-
-
-def _time_label(value):
-    value = (value or "").strip()
-    return value[:5] if len(value) >= 5 and value[2] == ":" else value
-
-
-def _csv_items(value):
-    return [item.strip() for item in (value or "").split(",") if item.strip()]
-
-
-def load_courts():
-    """Load venues and their court details from the consolidated dataset."""
-    data_path = DATA_DIR / "data_gor.csv"
-    if not data_path.exists():
-        return None
-
-    with data_path.open(newline="", encoding="utf-8-sig") as file:
-        venue_rows = list(csv.DictReader(file))
-
-    tones = ("purple", "green", "orange", "blue")
-    result = []
-    for index, row in enumerate(venue_rows, start=1):
-        venue_id = (row.get("id_gor") or f"GOR-SLM-{index:03d}").strip()
-        court_ids = _csv_items(row.get("daftar_id_lapangan"))
-        court_names = _csv_items(row.get("daftar_nama_lapangan"))
-        court_count = int(_number(row.get("jumlah_unit_tercatat")) or _number(row.get("jumlah_lapangan")) or 0)
-        court_count = max(court_count, len(court_ids), len(court_names), 1)
-        price = _price_label(row)
-        individual_courts = []
-        for court_index in range(court_count):
-            individual_courts.append({
-                "id": court_ids[court_index] if court_index < len(court_ids) else f"{venue_id}-{court_index + 1:02d}",
-                "name": court_names[court_index] if court_index < len(court_names) else f"Lapangan {court_index + 1}",
-                "floor": row.get("jenis_lantai", "").strip() or "Belum tersedia",
-                "price": price,
-                "price_min": row.get("harga_per_jam_min", "").strip(),
-                "price_max": row.get("harga_per_jam_max", "").strip(),
-                "package": row.get("harga_paket", "").strip(),
-                "package_hours": row.get("durasi_paket_jam", "").strip(),
-                "note": row.get("catatan_tarif", "").strip(),
-                "status": row.get("status_lapangan", "").strip() or "Belum tersedia",
-            })
-        location_parts = [row.get("kecamatan", "").strip(), row.get("kabupaten", "").strip()]
-        location = ", ".join(part for part in location_parts if part)
-        hours = "–".join(filter(None, [_time_label(row.get("jam_buka")), _time_label(row.get("jam_tutup"))])) or "Informasi belum tersedia"
-        priced_court = next((court for court in individual_courts if court["price"] != "Hubungi pengelola"), individual_courts[0])
-        result.append({
-            "id": venue_id,
-            "name": row.get("nama_gor", "").strip(),
-            "location": location or row.get("kabupaten", "").strip(),
-            "address": row.get("alamat", "").strip(),
-            "latitude": _number(row.get("latitude")),
-            "longitude": _number(row.get("longitude")),
-            "price": priced_court["price"],
-            "tone": tones[(index - 1) % len(tones)],
-            "description": row.get("deskripsi", "").strip() or "Informasi deskripsi venue belum tersedia.",
-            "hours": hours,
-            "facilities": row.get("fasilitas", "").strip() or "Informasi fasilitas belum tersedia.",
-            "courts": f"{len(individual_courts)} lapangan",
-            "court_details": individual_courts,
-            "google_maps": row.get("link_google_maps", "").strip(),
-            "contact": row.get("kontak", "").strip(),
-            "verification": row.get("status_verifikasi", "").strip(),
-            "photo_url": row.get("foto_url", "").strip(),
-        })
-    return result
-
-
-def fallback_courts():
-    return [
-        {"name": "GOR Cempaka Badminton", "location": "Bandung", "price": "Rp80.000", "tone": "purple", "description": "Lapangan badminton nyaman untuk bermain santai, latihan rutin, dan sparring bersama komunitas.", "hours": "07.00–22.00", "facilities": "Parkir, kamar mandi, kantin, dan ruang tunggu", "courts": "1 lapangan", "court_details": []},
-        {"name": "Arena Smash Jakarta", "location": "Jakarta Selatan", "price": "Rp95.000", "tone": "green", "description": "Venue badminton strategis dengan suasana nyaman untuk bermain bersama teman.", "hours": "06.00–23.00", "facilities": "Parkir, kamar mandi, mushola, dan kantin", "courts": "3 lapangan", "court_details": []},
-        {"name": "Prima Badminton Center", "location": "Depok", "price": "Rp70.000", "tone": "orange", "description": "Lapangan pilihan untuk latihan dan pertandingan badminton komunitas.", "hours": "07.00–22.00", "facilities": "Parkir, kamar mandi, dan ruang tunggu", "courts": "2 lapangan", "court_details": []},
-        {"name": "GOR Satria Mandala", "location": "Bekasi", "price": "Rp65.000", "tone": "blue", "description": "GOR badminton dengan akses mudah dan area bermain yang luas.", "hours": "08.00–22.00", "facilities": "Parkir, kamar mandi, dan kantin", "courts": "4 lapangan", "court_details": []},
-        {"name": "Nusantara Badminton Hall", "location": "Tangerang", "price": "Rp85.000", "tone": "purple", "description": "Venue indoor untuk bermain badminton dengan keluarga, teman, atau komunitas.", "hours": "06.00–22.00", "facilities": "Parkir, kamar mandi, mushola, dan ruang tunggu", "courts": "3 lapangan", "court_details": []},
-        {"name": "Victory Badminton Arena", "location": "Bogor", "price": "Rp75.000", "tone": "green", "description": "Lapangan badminton dengan suasana asri dan fasilitas yang mendukung permainan.", "hours": "07.00–21.00", "facilities": "Parkir, kamar mandi, dan kantin", "courts": "2 lapangan", "court_details": []},
-    ]
+app.secret_key = SECRET_KEY
 
 
 def init_database():
-    with sqlite3.connect(DATABASE) as connection:
+    with get_connection() as connection:
         connection.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -158,7 +53,6 @@ def init_database():
             connection.execute("ALTER TABLE profiles ADD COLUMN self_assessment TEXT")
         connection.execute("UPDATE profiles SET self_score = score WHERE self_score IS NULL")
         connection.execute("UPDATE profiles SET self_level = level WHERE self_level IS NULL")
-        connection.execute("UPDATE profiles SET self_assessment = assessment WHERE self_assessment IS NULL")
         connection.execute("""
             CREATE TABLE IF NOT EXISTS match_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -271,7 +165,7 @@ def load_players():
     """Return public player profiles and their summarized match statistics."""
     with sqlite3.connect(DATABASE) as connection:
         rows = connection.execute("""
-            SELECT u.id, u.full_name, p.level, p.score, p.assessment,
+            SELECT u.id, u.full_name, p.level, p.score,
                    COUNT(DISTINCT m.id),
                    COUNT(DISTINCT CASE WHEN m.result = 'Menang' THEN m.id END),
                    COUNT(DISTINCT CASE WHEN m.result = 'Kalah' THEN m.id END),
@@ -280,52 +174,54 @@ def load_players():
             LEFT JOIN profiles p ON p.user_id = u.id
             LEFT JOIN match_history m ON m.user_id = u.id
             LEFT JOIN received_ratings r ON r.user_id = u.id
-            GROUP BY u.id, u.full_name, p.level, p.score, p.assessment
+             GROUP BY u.id, u.full_name, p.level, p.score
             ORDER BY p.score DESC, u.full_name COLLATE NOCASE
         """).fetchall()
 
     players = []
     for row in rows:
-        assessment = json.loads(row[4]) if row[4] else {"groups": {}}
-        groups = assessment.get("groups", {})
         players.append({
             "id": row[0], "name": row[1], "level": row[2] or "Belum dinilai",
-            "score": row[3] or 0, "groups": groups, "matches": row[5] or 0,
-            "wins": row[6] or 0, "losses": row[7] or 0,
-            "reviews": row[8] or 0, "rating": round(row[9], 1) if row[9] else 0,
+            "score": row[3] or 0, "matches": row[4] or 0,
+            "wins": row[5] or 0, "losses": row[6] or 0,
+            "reviews": row[7] or 0, "rating": round(row[3], 1) if row[3] else 0,
         })
     return players
 
 
 def recalculate_profile_rating(connection, user_id):
     profile = connection.execute(
-        "SELECT self_score, self_assessment FROM profiles WHERE user_id = ?", (user_id,)
+        "SELECT self_score FROM profiles WHERE user_id = ?", (user_id,)
     ).fetchone()
     if not profile:
         return
     self_score = float(profile[0] or 0)
-    baseline = json.loads(profile[1]) if profile[1] else {"groups": {}}
-    baseline_groups = baseline.get("groups", {})
     rating_rows = connection.execute(
-        "SELECT stars, aspect_scores FROM match_ratings WHERE target_user_id = ?", (user_id,)
+        "SELECT stars FROM match_ratings WHERE target_user_id = ?", (user_id,)
     ).fetchall()
     received_average = sum(row[0] for row in rating_rows) / len(rating_rows) if rating_rows else None
-    final_score = self_score if received_average is None else round(self_score * 0.30 + received_average * 0.70, 2)
+    wins, losses = connection.execute(
+        "SELECT "
+        "COUNT(CASE WHEN result = 'Menang' THEN 1 END), "
+        "COUNT(CASE WHEN result = 'Kalah' THEN 1 END) "
+        "FROM match_history WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()
+    total_matches = wins + losses
+    win_score = 3.0 if not total_matches else 1 + (wins / total_matches * 4)
+
+    if received_average is None and not total_matches:
+        final_score = self_score
+    else:
+        peer_score = self_score if received_average is None else received_average
+        final_score = round(
+            self_score * 0.20 + peer_score * 0.60 + win_score * 0.20,
+            2,
+        )
     level = "Pemula" if final_score < 2.5 else "Menengah" if final_score < 3.75 else "Jago"
-    effective_groups = dict(baseline_groups)
-    for aspect in baseline_groups:
-        aspect_values = []
-        for _, aspect_json in rating_rows:
-            try:
-                aspect_values.append(float(json.loads(aspect_json or "{}").get(aspect)))
-            except (TypeError, ValueError, json.JSONDecodeError):
-                continue
-        if aspect_values:
-            effective_groups[aspect] = round(float(baseline_groups[aspect]) * 0.30 + sum(aspect_values) / len(aspect_values) * 0.70, 2)
-    baseline["groups"] = effective_groups
     connection.execute(
-        "UPDATE profiles SET score = ?, level = ?, assessment = ? WHERE user_id = ?",
-        (final_score, level, json.dumps(baseline), user_id),
+        "UPDATE profiles SET score = ?, level = ? WHERE user_id = ?",
+        (final_score, level, user_id),
     )
 
 
@@ -358,24 +254,23 @@ def index():
 
 def _person_payload(connection, user_id):
     person = connection.execute(
-        "SELECT u.id, u.full_name, u.email, u.phone, p.level, p.assessment "
+        "SELECT u.id, u.full_name, u.email, u.phone, p.level, p.score "
         "FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = ?",
         (user_id,),
     ).fetchone()
     if not person:
         return None
-    assessment = json.loads(person[5]) if person[5] else {}
     return {
         "id": person[0], "name": person[1], "email": person[2], "phone": person[3],
-        "level": person[4] or "Belum dinilai", "rating": "—",
-        "groups": assessment.get("groups", {}),
+        "level": person[4] or "Belum dinilai", "rating": round(person[5], 1) if person[5] else "—",
     }
 
 
 def _room_payload(connection, room_id):
     room = connection.execute(
-        "SELECT r.*, u.full_name, u.email, u.phone FROM rooms r "
-        "JOIN users u ON u.id = r.owner_id WHERE r.id = ?", (room_id,)
+        "SELECT r.*, u.full_name, u.email, u.phone, p.level, p.score FROM rooms r "
+        "JOIN users u ON u.id = r.owner_id "
+        "LEFT JOIN profiles p ON p.user_id = r.owner_id WHERE r.id = ?", (room_id,)
     ).fetchone()
     if not room:
         return None
@@ -406,14 +301,14 @@ def _room_payload(connection, room_id):
             if person:
                 teams[team].append(person)
         ratings = connection.execute(
-            "SELECT u.email, u.full_name, mr.stars, mr.skill FROM match_ratings mr "
+            "SELECT u.email, u.full_name, mr.stars FROM match_ratings mr "
             "JOIN users u ON u.id = mr.target_user_id WHERE mr.match_id = ?", (match[0],)
         ).fetchall()
         matches.append({
             "id": match[1] or match[0], "serverId": match[0], "mode": match[2],
             "scoreA": match[3], "scoreB": match[4], "winner": match[5], "createdAt": match[6],
             "teamA": teams["A"], "teamB": teams["B"],
-            "ratings": [{"email": row[0], "name": row[1], "rating": row[2], "skill": row[3]} for row in ratings],
+            "ratings": [{"email": row[0], "name": row[1], "rating": row[2]} for row in ratings],
         })
     approved_count = len(participants)
     return {
@@ -425,7 +320,11 @@ def _room_payload(connection, room_id):
         "tone": room[16], "status": room[17], "completed": room[17] == "completed",
         "completedAt": room[19], "slots": f"{max(room[12] - approved_count, 0)} slot tersisa",
         "ownerEmail": room[21],
-        "renter": {"name": room[20], "email": room[21], "phone": room[22]},
+        "renter": {
+            "name": room[20], "email": room[21], "phone": room[22],
+            "level": room[23] or "Belum dinilai",
+            "rating": round(room[24], 1) if room[24] is not None else "—",
+        },
         "participants": participants, "joinRequests": pending, "matches": matches,
     }
 
@@ -508,7 +407,7 @@ def api_profile_match_ratings():
         result = []
         for match in matches:
             ratings = connection.execute(
-                "SELECT u.email, u.full_name, mr.stars, mr.skill FROM match_ratings mr "
+            "SELECT u.email, u.full_name, mr.stars FROM match_ratings mr "
                 "JOIN users u ON u.id = mr.reviewer_id WHERE mr.match_id = ? AND mr.target_user_id = ?",
                 (match[0], user[0]),
             ).fetchall()
@@ -525,7 +424,7 @@ def api_profile_match_ratings():
                     "id": match[0], "scoreA": match[4], "scoreB": match[5],
                     "ownScore": own_score, "opponentScore": opponent_score,
                     "winner": match[6], "result": "Menang" if own_score > opponent_score else "Kalah", "createdAt": match[7],
-                    "ratings": [{"email": row[0], "name": row[1], "rating": row[2], "skill": row[3]} for row in ratings],
+                "ratings": [{"email": row[0], "name": row[1], "rating": row[2]} for row in ratings],
                 },
             })
     return jsonify({"entries": result})
@@ -700,13 +599,44 @@ def profile():
 
     with sqlite3.connect(DATABASE) as connection:
         profile_data = connection.execute(
-            "SELECT level, score, assessment, completed_at FROM profiles WHERE user_id = ?",
+            "SELECT level, score, completed_at FROM profiles WHERE user_id = ?",
             (user[0],),
         ).fetchone()
         matches = connection.execute(
             "SELECT opponent, venue, played_at, result, score FROM match_history "
             "WHERE user_id = ? ORDER BY id DESC", (user[0],)
         ).fetchall()
+        history_details = []
+        for match in matches:
+            room_match = connection.execute(
+                "SELECT rm.id, r.title, r.venue_name, r.place, r.address, r.date_label, "
+                "r.date_value, r.play_time, r.price_per_person, r.total "
+                "FROM room_matches rm JOIN rooms r ON r.id = rm.room_id "
+                "WHERE rm.created_at = ? AND r.place = ? AND "
+                "(printf('%d - %d', rm.score_a, rm.score_b) = ? OR "
+                "printf('%d - %d', rm.score_b, rm.score_a) = ?) "
+                "ORDER BY rm.id DESC LIMIT 1",
+                (match[2], match[1], match[4], match[4]),
+            ).fetchone()
+            participants = []
+            if room_match:
+                participants = [row[0] for row in connection.execute(
+                    "SELECT u.full_name FROM match_players mp JOIN users u ON u.id = mp.user_id "
+                    "WHERE mp.match_id = ? ORDER BY mp.position", (room_match[0],)
+                ).fetchall()]
+            history_details.append({
+                "opponent": match[0], "venue": match[1], "played_at": match[2],
+                "result": match[3], "score": match[4],
+                "room_title": room_match[1] if room_match else "Pertandingan",
+                "venue_name": room_match[2] if room_match else match[1],
+                "address": room_match[4] if room_match else "",
+                "date_label": room_match[5] if room_match else "",
+                "date_value": room_match[6] if room_match else match[2],
+                "time": room_match[7] if room_match else "",
+                "price_per_person": room_match[8] if room_match else "Informasi belum tersedia",
+                "total": room_match[9] if room_match else 0,
+                "participants": participants,
+            })
         ratings = connection.execute(
             "SELECT reviewer, aspect, stars, review, created_at FROM received_ratings "
             "WHERE user_id = ? ORDER BY id DESC", (user[0],)
@@ -716,13 +646,8 @@ def profile():
             (user[0],),
         ).fetchone()[0]
 
-    assessment = json.loads(profile_data[2]) if profile_data else None
-    assessment_groups = (assessment or {}).get("groups", {})
     current_score = profile_data[1] if profile_data else 0
     current_level = profile_data[0] if profile_data else "Belum dinilai"
-    if ratings:
-        received_average = round(sum(rating[2] for rating in ratings) / len(ratings), 2)
-        assessment_groups = {**assessment_groups, "Rating pertandingan": received_average}
     wins = sum(1 for match in matches if match[3] == "Menang")
     losses = sum(1 for match in matches if match[3] == "Kalah")
     score_for = 0
@@ -738,11 +663,11 @@ def profile():
     win_rate = round(wins / matches_played * 100) if matches_played else 0
     return render_template(
         "profile.html", user=user, profile_data=profile_data,
-        assessment=assessment, matches=matches, ratings=ratings,
+        matches=matches, history_details=history_details, ratings=ratings,
         wins=wins, losses=losses, matches_played=matches_played,
         win_rate=win_rate, score_for=score_for, score_against=score_against,
         has_match_ratings=rating_activity_count > 0,
-        assessment_groups=assessment_groups, current_score=current_score, current_level=current_level,
+        current_score=current_score, current_level=current_level,
         section=request.args.get("section", "home"),
     )
 
@@ -773,6 +698,7 @@ def save_match_history():
 
     played_at = payload.get("createdAt") or datetime.now().strftime("%Y-%m-%d %H:%M")
     with sqlite3.connect(DATABASE) as connection:
+        affected_user_ids = set()
         room_id = (room or {}).get("id")
         client_match_id = str(payload.get("clientMatchId") or "").strip() or None
         database_match_id = None
@@ -801,6 +727,7 @@ def save_match_history():
                             "SELECT id FROM users WHERE lower(email) = ?", (str(person.get("email", "")).strip().lower(),)
                         ).fetchone()
                         if player:
+                            affected_user_ids.add(player[0])
                             connection.execute(
                                 "INSERT OR IGNORE INTO match_players (match_id, user_id, team, position) VALUES (?, ?, ?, ?)",
                                 (database_match_id, player[0], team_name, position),
@@ -818,6 +745,7 @@ def save_match_history():
                     "SELECT id FROM users WHERE lower(email) = ?", (email,)
                 ).fetchone()
                 if player:
+                    affected_user_ids.add(player[0])
                     if not room_id or not connection.execute(
                         "SELECT 1 FROM match_history WHERE user_id = ? AND played_at = ? AND score = ? AND venue = ?",
                         (player[0], played_at, score, room["place"]),
@@ -827,6 +755,8 @@ def save_match_history():
                             "VALUES (?, ?, ?, ?, ?, ?)",
                             (player[0], opponent, room["place"], played_at, result, score),
                         )
+        for affected_user_id in affected_user_ids:
+            recalculate_profile_rating(connection, affected_user_id)
     return jsonify({"saved": True, "matchId": database_match_id})
 
 
@@ -883,7 +813,7 @@ def save_match_ratings():
             )
             connection.execute(
                 "INSERT INTO received_ratings (user_id, reviewer, aspect, stars, review, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (target_id, user[1], "Match", stars, f"Rating {stars}/5", now),
+                (target_id, user[1], "Match", stars, None, now),
             )
             rated_user_ids.add(target_id)
         for target_id in rated_user_ids:
@@ -911,27 +841,21 @@ def save_assessment():
         return redirect(url_for("profile"))
 
     technique = sum(assessment[field] for field in fields[:8]) / 8
-    groups = {
-        "Teknik pukulan": technique,
-        "Footwork": assessment["footwork"],
-        "Kondisi fisik": (assessment["stamina"] + assessment["agility"]) / 2,
-        "Pengalaman bermain": assessment["experience"],
-        "Taktik": assessment["tactics"],
-        "Sikap di lapangan": (assessment["sportsmanship"] + assessment["enjoyment"]) / 2,
-    }
-    weights = {
-        "Teknik pukulan": 0.35, "Footwork": 0.15, "Kondisi fisik": 0.15,
-        "Pengalaman bermain": 0.15, "Taktik": 0.15, "Sikap di lapangan": 0.05,
-    }
-    score = round(sum(groups[name] * weights[name] for name in groups), 2)
+    score = round(
+        technique * 0.35
+        + assessment["footwork"] * 0.15
+        + ((assessment["stamina"] + assessment["agility"]) / 2) * 0.15
+        + assessment["experience"] * 0.15
+        + assessment["tactics"] * 0.15
+        + ((assessment["sportsmanship"] + assessment["enjoyment"]) / 2) * 0.05,
+        2,
+    )
     level = "Pemula" if score < 2.5 else "Menengah" if score < 3.75 else "Jago"
-    saved_data = {"answers": assessment, "groups": groups, "weights": weights}
-
     with sqlite3.connect(DATABASE) as connection:
         connection.execute(
             "INSERT OR REPLACE INTO profiles "
             "(user_id, level, score, assessment, completed_at, self_score, self_level, self_assessment) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (user[0], level, score, json.dumps(saved_data), datetime.now().isoformat(), score, level, json.dumps(saved_data)),
+            (user[0], level, score, "{}", datetime.now().isoformat(), score, level, None),
         )
         recalculate_profile_rating(connection, user[0])
     flash("Penilaian awal berhasil disimpan. Selamat datang di profilmu!", "success")

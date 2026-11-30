@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}">
 </head>
 
-<body class="profile-body" data-user-email="{{ user[2] if user else '' }}" data-index-url="{{ url_for('index') }}">
+<body class="profile-body" data-user-email="{{ user[2] if user else '' }}" data-index-url="{{ url_for('index') }}" data-profile-section="{{ section }}">
   {% if not profile_data %}
   <main class="assessment-page">
     <div class="assessment-card">
@@ -108,13 +108,12 @@
         class="profile-message {{ category }}">{{ message }}</div>{% endfor %}{% endwith %}
       {% if section == 'home' %}
       <section class="profile-hero">
-        <div>
-          <p class="profile-eyebrow">Level kamu saat ini</p>
-          <h2>{{ current_level }}</h2>
-          <p>Terus bermain dan kumpulkan penilaian dari partner untuk membuat levelmu semakin akurat.</p>
-        </div>
-        <div class="level-score"><strong>{{ current_score }}</strong><span>/ 5.00</span><small>{% if ratings %}rating
-            tersinkron{% else %}skor awal{% endif %}</small></div>
+         <div>
+           <p class="profile-eyebrow">Level kamu saat ini</p>
+           <h2>{{ current_level }}</h2>
+           <p>Terus bermain dan kumpulkan penilaian partner agar rating dan levelmu semakin akurat.</p>
+         </div>
+          <div class="level-score"><strong>{{ '%.1f'|format(current_score) }}</strong><span>/ 5</span><small>Rating akhir</small></div>
       </section>
       <div class="stat-grid">
         <article><span>🏆</span><b>{{ wins }}</b><small>Menang</small></article>
@@ -135,49 +134,45 @@
         <p id="joined-rooms-empty" class="joined-rooms-empty">Belum ada room yang kamu ikuti. Yuk cari room dan mulai
           bermain.</p>
       </section>
-      <!-- <section class="profile-panel"><div class="panel-heading"><div><p class="profile-eyebrow">Ringkasan penilaian</p><h2>Penilaian yang tersinkron</h2></div><a href="{{ url_for('profile', section='rating') }}">Lihat detail →</a></div>{% for name, value in assessment_groups.items() %}<div class="skill-row"><span>{{ name }}</span><div class="skill-bar"><i style="width: {{ value / 5 * 100 }}%"></i></div><b>{{ '%.1f'|format(value) }}</b></div>{% endfor %}</section>
-      {% elif section == 'rating' %} -->
-      <!-- <section class="page-heading"><p class="profile-eyebrow">Rating saya</p><h2>Detail penilaian bermain</h2><p>Penilaian awal akan menjadi dasar dan tersinkron dengan rating dari pemain yang benar-benar bermain bersama.</p></section>
-       {% if has_match_ratings %} -->
-      <section class="profile-panel">
-        <div class="rating-summary">
-          <div class="big-rating">{{ current_score }}<small>/5</small><span>Level {{ current_level }}</span></div>
-          <div class="rating-note">Rating dari pertandingan akan memperbarui gambaran kemampuanmu secara bertahap.</div>
-        </div>{% for name, value in assessment_groups.items() %}<div class="skill-row"><span>{{ name }}</span>
-          <div class="skill-bar"><i style="width: {{ value / 5 * 100 }}%"></i></div><b>{{ '%.1f'|format(value) }}</b>
-        </div>{% endfor %}
-      </section>
-      <section class="profile-panel match-rating-history">
+       <section class="profile-panel match-rating-history">
         <div class="panel-heading">
           <div>
             <p class="profile-eyebrow">Performa pertandingan</p>
             <h2>Rating tiap match</h2>
           </div><span id="profile-rating-count"></span>
         </div>
-        <div id="profile-rating-trend"></div>
-        <div id="profile-match-ratings"></div>
-        <p id="profile-rating-empty" class="profile-rating-empty">Belum ada rating dari pertandingan.</p>
-      </section>
-      {% if ratings %}<section class="profile-panel">
-        <div class="panel-heading">
-          <h2>Rating tersimpan</h2>
-        </div>{% for rating in ratings %}<div class="review-row">
+         <div id="profile-rating-trend"></div>
+         <div id="profile-match-ratings" hidden></div>
+         <p id="profile-rating-empty" class="profile-rating-empty">Belum ada rating dari pertandingan.</p>
+       </section>
+       {% elif section == 'rating' %}
+       <section class="page-heading">
+         <p class="profile-eyebrow">Rating saya</p>
+         <h2>Performa pertandingan</h2>
+         <p>Lihat perkembangan rating berdasarkan pertandingan dan penilaian dari partner bermain.</p>
+       </section>
+       <section class="profile-panel match-rating-history">
+         <div class="panel-heading">
+           <div>
+             <p class="profile-eyebrow">Performa pertandingan</p>
+             <h2>Rating tiap match</h2>
+           </div><span id="profile-rating-count"></span>
+         </div>
+         <div id="profile-rating-trend"></div>
+         <div id="profile-match-ratings"></div>
+         <p id="profile-rating-empty" class="profile-rating-empty">Belum ada rating dari pertandingan.</p>
+       </section>
+       {% if ratings %}<section class="profile-panel">
+         <div class="panel-heading">
+           <h2>Rating tersimpan</h2>
+          </div>{% for rating in ratings %}<div class="review-row">
           <div class="avatar small">★</div>
-          <div><b>{{ rating[1] }}</b>
-            <div class="stars">{{ '★' * rating[2] }}</div>
-            <p>{{ rating[3] or 'Tidak ada ulasan.' }}</p>
-          </div>
+           <div><b>{{ rating[1] }}</b>
+             <div class="stars">{{ '★' * rating[2] }}</div>
+           </div>
         </div>{% endfor %}
-      </section>{% endif %}
-      {% else %}
-      <section class="profile-panel rating-empty-panel">
-        <div class="empty-state"><span>★</span>
-          <h3>Belum ada rating pertandingan</h3>
-          <p>Rating akan tampil setelah kamu menyimpan match dan penilaian peserta.</p>
-        </div>
-      </section>
-      {% endif %}
-      {% else %}
+       </section>{% endif %}
+       {% else %}
       <section class="page-heading">
         <p class="profile-eyebrow">Riwayat</p>
         <h2>Perjalanan bermainmu</h2>
@@ -190,18 +185,24 @@
         <article><span>📈</span><b>{{ win_rate }}%</b><small>Win rate</small></article>
         <article><span>⚡</span><b>{{ score_for }} - {{ score_against }}</b><small>Total skor</small></article>
       </div>
-      <section class="profile-panel history-panel">
+       <section class="profile-panel history-panel">
         <div class="panel-heading">
           <div>
             <p class="profile-eyebrow">Data pertandingan</p>
             <h2>Riwayat pertandingan</h2>
           </div><span>{{ matches_played }} pertandingan</span>
-        </div>{% if matches %}{% for match in matches %}<div class="match-row">
-          <div class="match-result {{ 'win' if match[3] == 'Menang' else 'loss' }}">{{ 'W' if match[3] == 'Menang' else
-            'L' }}</div>
-          <div><b>{{ match[3] }} vs {{ match[0] }}</b><small>{{ match[1] }} · {{ match[2] }}</small></div><strong>{{
-            match[4] }}</strong>
-        </div>{% endfor %}{% else %}<div class="empty-state"><span>🏸</span>
+         </div>{% if history_details %}{% for match in history_details %}<article class="history-match-card">
+           <div class="history-match-head">
+             <div><p class="profile-eyebrow">{{ match.result }}</p><h3>{{ match.room_title }}</h3><small>{{ match.date_label or match.played_at }}{% if match.time %} · {{ match.time }}{% endif %}</small></div>
+             <strong>{{ match.score }}</strong>
+           </div>
+           <div class="history-match-info">
+             <span><b>Venue</b>{{ match.venue_name }}</span>
+             <span><b>Lokasi</b>{{ match.venue }}{% if match.address %} · {{ match.address }}{% endif %}</span>
+             <span><b>Harga</b>{{ match.price_per_person }}</span>
+             <span><b>Peserta</b>{{ match.participants|join(', ') if match.participants else match.opponent }}</span>
+           </div>
+         </article>{% endfor %}{% else %}<div class="empty-state"><span>🏸</span>
           <h3>Belum ada riwayat pertandingan</h3>
           <p>Riwayat akan muncul setelah kamu menyelesaikan pertandingan.</p><a class="button"
             href="{{ url_for('index') }}#rooms">Cari room</a>

@@ -53,9 +53,9 @@
      <section class="section cta" id="daftar"><div class="container cta-inner"><div><div class="eyebrow">Giliran kamu untuk mulai</div><h2>Satu match bisa jadi<br><span>awal cerita baru.</span></h2></div><a class="button" href="#login">Buat profil gratis <b>↗</b></a></div></section>
      </div>
 
-     <section class="rooms-page" id="rooms">
-        <div class="rooms-hero"><div class="container"><h1>Temukan room yang cocok<br><em>untuk permainanmu.</em></h1><p>Gabung dengan pemain badminton yang selevel, di lokasi dan waktu yang sesuai untukmu.</p></div></div>
-       <div class="container rooms-page-content">
+      <section class="rooms-page" id="rooms">
+         <div class="rooms-hero"><div class="container"><h1>Cari room untuk<br><em>permainanmu.</em></h1><p>Temukan room terdekatmu.</p></div></div>
+        <div class="container rooms-page-content">
          <div class="rooms-list-content">
           <form class="rooms-filter" id="rooms-filter-form"><label><span>📍 Lokasi</span><input id="room-location" placeholder="Klik untuk memilih lokasi" readonly></label><button class="button" id="room-location-button" type="button">Pilih lokasi <b>⌖</b></button><button class="button room-search-submit" type="submit">Cari room <b>⌕</b></button></form>
          <div class="rooms-results-heading"><div><p class="eyebrow">Rekomendasi untukmu</p><h2>Room di dekatmu</h2></div><span id="room-count">{{ rooms|length }} room tersedia</span></div>
@@ -70,7 +70,7 @@
          <div class="container players-content">
            <form class="players-filter" id="players-filter-form"><label><span>⌕ Cari nama player</span><input id="player-search" placeholder="Contoh: Audi"></label><label><span>◉ Level bermain</span><select id="player-level"><option value="">Semua level</option><option value="Pemula">Pemula</option><option value="Menengah">Menengah</option><option value="Jago">Jago</option><option value="Belum dinilai">Belum dinilai</option></select></label><button class="button" type="submit">Cari player <b>⌕</b></button></form>
            <div class="players-results-heading"><div><p class="eyebrow">Pemain terdaftar</p><h2>Partner main pilihanmu</h2></div><span id="player-count">{{ players|length }} player tersedia</span></div>
-           <div class="player-grid" id="player-grid">{% for player in players %}<article class="player-card" data-name="{{ player.name|lower }}" data-level="{{ player.level }}" data-player='{{ player|tojson }}' tabindex="0" role="button"><div class="player-avatar">{{ player.name[:1]|upper }}</div><div class="player-card-main"><div class="player-card-top"><span class="level-pill">{{ player.level }}</span><span class="player-rating">★ {{ player.rating or '—' }}</span></div><h3>{{ player.name }}</h3><p>Skor kemampuan <strong>{{ '%.2f'|format(player.score) }}</strong></p><div class="player-tags">{% for name, value in player.groups.items() %}{% if loop.index <= 3 %}<span>{{ name }}</span>{% endif %}{% else %}<span>Profil belum dilengkapi</span>{% endfor %}</div></div><span class="player-open">Lihat profil ↗</span></article>{% else %}<div class="players-empty visible">Belum ada player yang terdaftar.</div>{% endfor %}</div><div class="players-empty" id="players-empty">Player yang sesuai belum ditemukan. Coba ubah pencarianmu.</div>
+            <div class="player-grid" id="player-grid">{% for player in players %}<article class="player-card" data-name="{{ player.name|lower }}" data-level="{{ player.level }}" data-player='{{ player|tojson }}' tabindex="0" role="button"><div class="player-avatar">{{ player.name[:1]|upper }}</div><div class="player-card-main"><div class="player-card-top"><span class="level-pill">{{ player.level }}</span><span class="player-rating">★ {{ '%.1f'|format(player.score) if player.score else '—' }} / 5</span></div><h3>{{ player.name }}</h3><p>Rating akhir <strong>{{ '%.1f'|format(player.score) if player.score else '—' }} / 5</strong></p></div><span class="player-open">Lihat profil ↗</span></article>{% else %}<div class="players-empty visible">Belum ada player yang terdaftar.</div>{% endfor %}</div><div class="players-empty" id="players-empty">Player yang sesuai belum ditemukan. Coba ubah pencarianmu.</div>
            <div class="player-detail" id="player-detail" aria-live="polite"></div>
          </div>
        </section>
@@ -85,17 +85,16 @@
         </div>
        </section>
 
-        <section class="checkout-page" id="checkout-page" data-user-email="{{ user[2] if user else '' }}" aria-live="polite">
-         <div class="container checkout-content">
-           <form id="checkout-form" class="checkout-grid">
-             <div class="checkout-main">
-               <section class="checkout-card"><div class="checkout-card-heading"><div><p class="eyebrow">Data penyewa</p><h2>Siapa yang melakukan booking?</h2></div></div><div class="checkout-fields"><label>Nama lengkap<input id="renter-name" required value="{{ user[1] if user else '' }}"></label><label>Nomor ponsel<input id="renter-phone" type="tel" required value="{{ user[3] if user else '' }}"></label><label>Email<input id="renter-email" type="email" required value="{{ user[2] if user else '' }}"></label></div></section>
-                <section class="checkout-card"><p class="eyebrow">Detail room</p><h2>Lengkapi informasi room</h2><div class="checkout-fields"><label>Nama room<input id="new-room-name" required maxlength="60" placeholder="Contoh: Fun match Jumat malam"></label><label>Syarat masuk room<textarea id="new-room-requirement" rows="3" maxlength="180" placeholder="Contoh: Minimal level menengah dan datang tepat waktu"></textarea></label><label>Jumlah orang yang bisa join<input id="new-room-capacity" type="number" min="1" max="100" value="4" required></label><label>Mode bergabung<select id="new-room-mode"><option value="public">Siapa saja bisa join</option><option value="approval">Perlu persetujuan pembuat room</option></select></label></div></section>
-             </div>
-             <aside class="checkout-side"><section class="checkout-card"><p class="eyebrow">Informasi lapangan</p><h2 id="checkout-venue-name">-</h2><p id="checkout-venue-address" class="checkout-muted">-</p></section><section class="checkout-card"><div class="checkout-summary-heading"><div><p class="eyebrow">Jadwal booking</p><h2>Ringkasan jadwal</h2></div><span id="checkout-item-count"></span></div><div id="checkout-schedules" class="checkout-schedules"></div><div class="checkout-total"><span>Total biaya</span><strong id="checkout-total-price">-</strong></div><button class="button checkout-submit" type="submit">Bikin room <b>↗</b></button></section></aside>
-           </form>
-         </div>
-        </section>
+         <section class="checkout-page" id="checkout-page" data-user-email="{{ user[2] if user else '' }}" aria-live="polite">
+          <div class="container checkout-content">
+            <form id="checkout-form" class="checkout-grid">
+              <section class="checkout-card"><p class="eyebrow">Informasi lapangan</p><h2 id="checkout-venue-name">-</h2><p id="checkout-venue-address" class="checkout-muted">-</p></section>
+              <section class="checkout-card"><div class="checkout-card-heading"><div><p class="eyebrow">Data penyewa</p><h2>Siapa yang melakukan booking?</h2></div></div><div class="checkout-fields"><label>Nama lengkap<input id="renter-name" required value="{{ user[1] if user else '' }}"></label><label>Nomor ponsel<input id="renter-phone" type="tel" required value="{{ user[3] if user else '' }}"></label><label>Email<input id="renter-email" type="email" required value="{{ user[2] if user else '' }}"></label></div></section>
+              <section class="checkout-card"><p class="eyebrow">Detail room</p><h2>Lengkapi informasi room</h2><div class="checkout-fields"><label>Nama room<input id="new-room-name" required maxlength="60" placeholder="Contoh: Fun match Jumat malam"></label><label>Syarat masuk room<textarea id="new-room-requirement" rows="3" maxlength="180" placeholder="Contoh: Minimal level menengah dan datang tepat waktu"></textarea></label><label>Jumlah orang yang bisa join<input id="new-room-capacity" type="number" min="1" max="100" value="4" required></label><label>Mode bergabung<select id="new-room-mode"><option value="public">Siapa saja bisa join</option><option value="approval">Perlu persetujuan pembuat room</option></select></label></div></section>
+              <section class="checkout-card"><div class="checkout-summary-heading"><div><p class="eyebrow">Jadwal booking</p><h2>Ringkasan jadwal</h2></div><span id="checkout-item-count"></span></div><div id="checkout-schedules" class="checkout-schedules"></div><div class="checkout-total"><span>Total biaya</span><strong id="checkout-total-price">-</strong></div><button class="button checkout-submit" type="submit">Bikin room <b>↗</b></button></section>
+            </form>
+          </div>
+         </section>
 
         <section class="match-page" id="match-page" aria-live="polite">
           <div class="match-hero"><div class="container"><a class="checkout-back" href="#rooms">← Kembali ke room</a><div class="eyebrow light">Catat hasil permainan</div><h1>Siapkan<br><em>match-mu.</em></h1><p>Pilih pemain, masukkan poin, lalu beri penilaian setelah pertandingan selesai.</p></div></div>

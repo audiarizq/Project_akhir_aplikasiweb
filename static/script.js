@@ -142,12 +142,11 @@ function cacheRoom(room) {
 }
 
 function findCreatedRoom(title) {
-  return getCreatedRooms().find(room => room.title === title);
+  return serverRooms.find(room => room.title === title) || getCreatedRooms().find(room => room.title === title);
 }
 
 function profileMarkup(person) {
-  const groups = Object.entries(person.groups || {});
-  return `<div class="room-profile-detail"><strong>Profil ${escapeHtml(person.name)}</strong><span>Kategori: ${escapeHtml(person.level || 'Belum dinilai')} · Rating: ★ ${escapeHtml(person.rating || '—')}</span><span>${groups.length ? `Skill: ${groups.map(([name, value]) => `${escapeHtml(name)} (${Number(value).toFixed(1)}/5)`).join(', ')}` : 'Skill belum dilengkapi.'}</span></div>`;
+  return `<div class="room-profile-detail"><strong>Profil ${escapeHtml(person.name)}</strong><span>Level: ${escapeHtml(person.level || 'Belum dinilai')} · Rating: ★ ${escapeHtml(person.rating || '—')} / 5</span></div>`;
 }
 
 function renderOwnerRooms() {
@@ -636,7 +635,7 @@ function joinRoom(title, actionElement) {
     return player.id === Number(currentUserId) || player.name === currentUserName;
   });
   const currentProfile = currentPlayerCard ? JSON.parse(currentPlayerCard.dataset.player) : {};
-  const person = { name: currentUserName, email: currentUserEmail, level: currentProfile.level || 'Belum dinilai', rating: currentProfile.rating || '—', groups: currentProfile.groups || {} };
+  const person = { name: currentUserName, email: currentUserEmail, level: currentProfile.level || 'Belum dinilai', rating: currentProfile.rating || '—' };
   if (room.participants.some(item => item.email === currentUserEmail)) {
     actionElement.outerHTML = '<p class="room-join-status">Kamu sudah bergabung di room ini.</p>';
     return;
@@ -660,7 +659,7 @@ function joinRoom(title, actionElement) {
 function getMatchParticipants(room) {
   if (!room) return [];
   const people = [];
-  if (room.renter) people.push({ ...room.renter, level: room.renter.level || room.level || 'Belum dinilai', rating: room.renter.rating || '—', groups: room.renter.groups || {} });
+  if (room.renter) people.push({ ...room.renter, level: room.renter.level || room.level || 'Belum dinilai', rating: room.renter.rating || '—' });
   (room.participants || []).forEach(person => {
     const personName = String(person.name || '').trim().toLowerCase();
     const duplicate = people.some(item => {
@@ -781,13 +780,12 @@ function renderMatchRatings(room, match, participants) {
     const result = stored.matches?.find(item => item.id === match.id);
     result.ratings = players.map((person, index) => ({
       email: person.email, name: person.name, rating: Number(ratings[index].value),
-      skill: Number(ratings[index].value), aspects: {},
     }));
     result.ratedAt = new Date().toISOString();
     stored.participants = stored.participants || [];
     result.ratings.forEach(review => {
       const participant = [stored.renter, ...stored.participants].find(person => person && person.email === review.email);
-      if (participant) { participant.rating = review.rating; participant.skillRating = review.skill; }
+      if (participant) participant.rating = review.rating;
     });
     const persistRating = (room.id || room.serverId) ? fetch('/match-ratings', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -819,7 +817,7 @@ function renderMatchHistory(room) {
 function renderRatingHistory(room) {
   const entries = (room?.matches || []).slice().reverse().flatMap(item => (item.ratings || []).map(review => ({ ...review, match: item })));
   if (!entries.length) return '<section class="rating-history"><h4>Riwayat penilaian</h4><p class="match-empty">Belum ada penilaian tersimpan.</p></section>';
-  return `<section class="rating-history"><h4>Riwayat penilaian</h4>${entries.map(entry => `<article class="rating-history-item"><div><strong>${escapeHtml(entry.name)}</strong><small>${formatMatchDate(entry.match.createdAt)} · Match ${escapeHtml(entry.match.scoreA)} - ${escapeHtml(entry.match.scoreB)}</small></div><span>${entry.rating} ★ · Skill ${entry.skill}/5</span></article>`).join('')}</section>`;
+  return `<section class="rating-history"><h4>Riwayat penilaian</h4>${entries.map(entry => `<article class="rating-history-item"><div><strong>${escapeHtml(entry.name)}</strong><small>${formatMatchDate(entry.match.createdAt)} · Match ${escapeHtml(entry.match.scoreA)} - ${escapeHtml(entry.match.scoreB)}</small></div><span>${entry.rating} ★ / 5</span></article>`).join('')}</section>`;
 }
 
 document.addEventListener('click', event => {
@@ -922,8 +920,7 @@ function updatePageFromHash() {
   const playerDetail = document.querySelector('#player-detail');
   if (selectedPlayer) {
     const player = JSON.parse(selectedPlayer.dataset.player);
-    const groups = Object.entries(player.groups || {});
-    playerDetail.innerHTML = `<a class="player-back" href="#players">← Kembali ke daftar player</a><div class="player-detail-head"><div class="player-avatar large">${player.name.slice(0, 1).toUpperCase()}</div><div><div class="eyebrow">Profil player</div><h2>${player.name}</h2><span class="level-pill">${player.level}</span></div></div><div class="player-stats"><div><strong>${Number(player.score).toFixed(2)}</strong><span>Skor kemampuan</span></div><div><strong>${player.matches}</strong><span>Total match</span></div><div><strong>${player.wins}</strong><span>Menang</span></div><div><strong>${player.losses}</strong><span>Kalah</span></div><div><strong>★ ${player.rating || '—'}</strong><span>${player.reviews} rating</span></div></div><h3>Kemampuan bermain</h3><div class="ability-list">${groups.length ? groups.map(([name, value]) => `<div><span>${name}</span><b>${Number(value).toFixed(1)} / 5</b><i><em style="width:${Number(value) / 5 * 100}%"></em></i></div>`).join('') : '<p class="court-detail-empty">Player belum mengisi penilaian kemampuan.</p>'}</div>`;
+     playerDetail.innerHTML = `<a class="player-back" href="#players">← Kembali ke daftar player</a><div class="player-detail-head"><div class="player-avatar large">${player.name.slice(0, 1).toUpperCase()}</div><div><div class="eyebrow">Profil player</div><h2>${player.name}</h2><span class="level-pill">${player.level}</span></div></div><div class="player-stats"><div><strong>${Number(player.score).toFixed(1)} / 5</strong><span>Rating akhir</span></div><div><strong>${player.matches}</strong><span>Total match</span></div><div><strong>${player.wins}</strong><span>Menang</span></div><div><strong>${player.losses}</strong><span>Kalah</span></div><div><strong>${player.reviews}</strong><span>Rating diterima</span></div></div>`;
   } else playerDetail.innerHTML = '';
   if (selectedRoom) {
       const roomRequirement = selectedRoom.dataset.requirement || 'Room open play untuk pemain badminton yang ingin bermain bersama dengan level yang sesuai.';
@@ -940,10 +937,9 @@ function updatePageFromHash() {
        : currentPending ? '<p class="room-join-status">Mohon tunggu persetujuan pembuat room.</p>'
        : currentParticipant ? '<p class="room-join-status success">Kamu sudah bergabung di room ini.</p>'
         : storedRoom ? `<button type="button" class="button room-join-action" ${roomIdAttribute} data-room-title="${escapeHtml(selectedRoom.dataset.title)}">Gabung ke room <b>↗</b></button>` : '<a class="button" href="#login">Gabung ke room <b>↗</b></a>';
-      const participants = storedRoom?.participants?.length ? storedRoom.participants : (storedRoom?.renter ? [{ ...storedRoom.renter, level: storedRoom.level, rating: '—', groups: {} }] : []);
+       const participants = storedRoom?.participants?.length ? storedRoom.participants : (storedRoom?.renter ? [{ ...storedRoom.renter, level: storedRoom.level, rating: '—' }] : []);
      const participantInfo = `<div class="room-detail-participants"><strong>Peserta (${participants.length}/${escapeHtml(roomCapacity)})</strong>${participants.length ? participants.map(person => {
-       const skill = person.level || selectedRoom.dataset.level || 'Belum dinilai';
-       return `<div class="room-detail-person"><span class="room-person-avatar">${escapeHtml((person.name || 'P').slice(0, 1).toUpperCase())}</span><span><b>${escapeHtml(person.name || 'Player')}</b><small>Level: ${escapeHtml(person.level || 'Belum dinilai')} · Skill: ${escapeHtml(skill)} · ★ ${escapeHtml(person.rating || '—')}</small></span></div>`;
+        return `<div class="room-detail-person"><span class="room-person-avatar">${escapeHtml((person.name || 'P').slice(0, 1).toUpperCase())}</span><span><b>${escapeHtml(person.name || 'Player')}</b><small>Level: ${escapeHtml(person.level || 'Belum dinilai')} · Rating: ★ ${escapeHtml(person.rating || '—')} / 5</small></span></div>`;
       }).join('') : '<span>Belum ada peserta lain yang bergabung.</span>'}</div>`;
       const pendingMarkup = isRoomOwner && storedRoom?.joinRequests?.length
         ? `<div class="room-requests room-detail-requests"><strong>Permintaan bergabung</strong>${storedRoom.joinRequests.map(person => `<div class="room-person"><div><b>${escapeHtml(person.name)}</b><small>${escapeHtml(person.level || 'Belum dinilai')} · ${escapeHtml(person.email)}</small></div><div class="room-decisions"><button type="button" class="room-decision approve" ${roomIdAttribute} data-member-id="${escapeHtml(person.id)}" data-room-title="${escapeHtml(selectedRoom.dataset.title)}" data-person-email="${escapeHtml(person.email)}">✓</button><button type="button" class="room-decision reject" ${roomIdAttribute} data-member-id="${escapeHtml(person.id)}" data-room-title="${escapeHtml(selectedRoom.dataset.title)}" data-person-email="${escapeHtml(person.email)}">×</button></div></div>`).join('')}</div>` : '';
