@@ -11,15 +11,21 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
+<body data-user-id="{{ user[0] if user else '' }}" data-user-email="{{ user[2] if user else '' }}" data-user-name="{{ user[1] if user else '' }}">
   <header class="site-header" id="header">
     <div class="container nav-wrap">
        <a class="brand" href="#beranda" aria-label="Badmimate home"><span class="brand-mark">●</span> badmi<span>mate</span></a>
       <button class="menu-toggle" aria-label="Buka menu" aria-expanded="false">☰</button>
        <nav class="nav-links">
-        <a class="active" href="#beranda">Beranda</a><a href="#rooms">Cari Room</a><a href="#bikin-room">Bikin Room</a>
+         <a class="active" href="#beranda">Beranda</a><a href="#rooms">Cari Room</a><a href="#players">Cari Player</a><a href="#bikin-room">Bikin Room</a>
       </nav>
-       <div class="nav-actions"><a class="login" href="#login">Masuk</a><a class="button button-small" href="#login">Gabung gratis <b>↗</b></a></div>
+       <div class="nav-actions">
+         {% if user %}
+           <a class="nav-profile" href="{{ url_for('profile') }}" aria-label="Buka profil {{ user[1] }}" title="Profil {{ user[1] }}"><span class="nav-profile-avatar">{{ user[1][:1].upper() }}</span></a>
+         {% else %}
+           <a class="button button-small" href="#login">Masuk <b>↗</b></a>
+         {% endif %}
+       </div>
     </div>
   </header>
 
@@ -28,7 +34,7 @@
      <section class="hero">
       <div class="hero-shape shape-one"></div><div class="hero-shape shape-two"></div>
       <div class="container hero-grid">
-        <div class="hero-copy"><div class="eyebrow light"><i></i> Komunitas badminton Indonesia</div>
+         <div class="hero-copy">
           <h1>Temukan teman main.<br><em>Naik level bareng.</em></h1>
           <p>Badmimate membantu kamu menemukan pemain badminton yang selevel, satu tujuan, dan punya waktu main yang sama.</p>
            <div class="hero-buttons"><a class="button" href="#featured-rooms">Cari teman main <b>↗</b></a><a class="text-link" href="#cara-kerja">Lihat cara kerja <span>▶</span></a></div>
@@ -44,34 +50,62 @@
 
     <section class="section feature-band" id="fitur"><div class="container feature-grid"><div class="feature-visual"><div class="level-card"><span class="medal">✦</span><small>LEVEL KAMU</small><strong>Menengah</strong><div class="progress"><i></i></div><small>Terus berkembang, ya!</small></div><div class="tag">✓ Profil terverifikasi</div></div><div><div class="eyebrow light">Dibuat untuk permainan yang sehat</div><h2>Lebih yakin memilih partner main.</h2><p>Profil transparan, rating dari pemain yang benar-benar pernah bermain bersama, dan skor kehandalan membantu kamu bermain dengan lebih nyaman.</p><div class="feature-list"><span>✓ Level yang transparan</span><span>✓ Rating anti manipulasi</span><span>✓ Skor kehadiran pemain</span><span>✓ Match tunggal & ganda</span></div></div></div></section>
 
-     <section class="section rooms" id="featured-rooms"><div class="container"><div class="section-heading"><div><div class="eyebrow">Room di dekatmu</div><h2>Siap main minggu ini?</h2></div><a class="arrow-link" href="#rooms">Lihat semua room ↗</a></div><div class="room-grid">{% for room in rooms %}<article class="room-card"><div class="room-image {{ room.tone }}"><span class="court-label">BADMIMATE<br><b>OPEN PLAY</b></span><span class="level-pill">{{ room.level }}</span></div><div class="room-content"><h3>{{ room.title }}</h3><p>📍 {{ room.place }}</p><div class="room-meta"><span>◷ {{ room.date }}<br><small>{{ room.time }}</small></span><strong>{{ room.price }}<small>/orang</small></strong></div><div class="room-footer"><span class="mini-avatars">● ● ●</span><span class="slots">{{ room.slots }}</span><a href="#rooms/{{ room.title }}">Lihat room ↗</a></div></div></article>{% endfor %}</div></div></section>
+     <section class="section rooms" id="featured-rooms"><div class="container"><div class="section-heading"><div><div class="eyebrow">Room di dekatmu</div><h2>Siap main minggu ini?</h2></div><a class="arrow-link" href="#rooms">Lihat semua room ↗</a></div><div class="room-grid">{% for room in rooms %}<article class="room-card" data-created-room="{{ 'true' if room.id else 'false' }}"><div class="room-image {{ room.tone }}"><span class="court-label">BADMIMATE<br><b>OPEN PLAY</b></span><span class="level-pill">{{ room.level }}</span></div><div class="room-content"><h3>{{ room.title }}</h3><p>📍 {{ room.place }}</p><div class="room-meta"><span>◷ {{ room.dateLabel|default(room.date, true) }}<br><small>{{ room.time }}</small></span><strong>{{ room.price }}<small>/orang</small></strong></div><div class="room-footer"><span class="mini-avatars">● ● ●</span><span class="slots">{{ room.slots }}</span><a href="#rooms/{{ room.title }}">Lihat room ↗</a></div></div></article>{% endfor %}</div></div></section>
 
      <section class="section cta" id="daftar"><div class="container cta-inner"><div><div class="eyebrow">Giliran kamu untuk mulai</div><h2>Satu match bisa jadi<br><span>awal cerita baru.</span></h2></div><a class="button" href="#login">Buat profil gratis <b>↗</b></a></div></section>
      </div>
 
      <section class="rooms-page" id="rooms">
-       <div class="rooms-hero"><div class="container"><div class="eyebrow light"><i></i> Badmimate open play</div><h1>Temukan room yang cocok<br><em>untuk permainanmu.</em></h1><p>Gabung dengan pemain badminton yang selevel, di lokasi dan waktu yang sesuai untukmu.</p></div></div>
+        <div class="rooms-hero"><div class="container"><h1>Temukan room yang cocok<br><em>untuk permainanmu.</em></h1><p>Gabung dengan pemain badminton yang selevel, di lokasi dan waktu yang sesuai untukmu.</p></div></div>
        <div class="container rooms-page-content">
          <div class="rooms-list-content">
          <form class="rooms-filter" id="rooms-filter-form"><label><span>📍 Lokasi</span><input id="room-location" placeholder="Kota atau area"></label><label><span>◉ Level</span><select id="room-level"><option value="">Semua level</option><option value="Pemula">Pemula</option><option value="Menengah">Menengah</option><option value="Jago">Jago</option></select></label><label><span>◷ Tanggal</span><input id="room-date" type="date"></label><button class="button" type="submit">Cari room <b>⌕</b></button></form>
          <div class="rooms-results-heading"><div><p class="eyebrow">Rekomendasi untukmu</p><h2>Room di dekatmu</h2></div><span id="room-count">{{ rooms|length }} room tersedia</span></div>
-         <div class="room-grid all-room-grid" id="all-room-grid">{% for room in rooms %}<article class="room-card all-room-card" data-title="{{ room.title }}" data-location="{{ room.place|lower }}" data-place="{{ room.place }}" data-date-label="{{ room.date }}" data-time="{{ room.time }}" data-level="{{ room.level }}" data-price="{{ room.price }}" data-slots="{{ room.slots }}" data-date="{{ room.date_value }}"><div class="room-image {{ room.tone }}"><span class="court-label">BADMIMATE<br><b>OPEN PLAY</b></span><span class="level-pill">{{ room.level }}</span></div><div class="room-content"><h3>{{ room.title }}</h3><p>📍 {{ room.place }}</p><div class="room-meta"><span>◷ {{ room.date }}<br><small>{{ room.time }}</small></span><strong>{{ room.price }}<small>/orang</small></strong></div><div class="room-footer"><span class="mini-avatars">● ● ●</span><span class="slots">{{ room.slots }}</span><a href="#rooms/{{ room.title }}">Gabung ↗</a></div></div></article>{% endfor %}</div><div class="rooms-empty" id="rooms-empty">Room yang sesuai belum ditemukan. Coba ubah filter pencarian.</div>
+          <div class="room-grid all-room-grid" id="all-room-grid">{% for room in rooms %}<article class="room-card all-room-card" data-created-room="true" data-title="{{ room.title }}" data-room-id="{{ room.id|default('', true) }}" data-location="{{ room.place|lower }}" data-place="{{ room.place }}" data-date-label="{{ room.dateLabel|default(room.date, true) }}" data-time="{{ room.time }}" data-level="{{ room.level }}" data-price="{{ room.price }}" data-slots="{{ room.slots }}" data-date="{{ room.date_value|default('', true) }}" data-requirement="{{ room.requirement|default('', true) }}" data-mode="{{ room.mode|default('', true) }}" data-capacity="{{ room.capacity|default('', true) }}" data-owner-email="{{ room.ownerEmail|default('', true) }}"><div class="room-image {{ room.tone }}"><span class="court-label">BADMIMATE<br><b>OPEN PLAY</b></span><span class="level-pill">{{ room.level }}</span></div><div class="room-content"><h3>{{ room.title }}</h3><p>📍 {{ room.place }}</p><div class="room-meta"><span>◷ {{ room.dateLabel|default(room.date, true) }}<br><small>{{ room.time }}</small></span><strong>{{ room.price }}<small>/orang</small></strong></div><div class="room-footer"><span class="mini-avatars">● ● ●</span><span class="slots">{{ room.slots }}</span><a href="#rooms/{{ room.title }}">Gabung ↗</a></div></div></article>{% endfor %}</div><div class="rooms-empty{{ ' visible' if not rooms else '' }}" id="rooms-empty">{% if rooms %}Room yang sesuai belum ditemukan. Coba ubah filter pencarian.{% else %}Belum ada room yang dibuat. Jadilah yang pertama membuat room!{% endif %}</div>
          </div>
          <div class="room-detail" id="room-detail" aria-live="polite"></div>
        </div>
-      </section>
+       </section>
 
-      <section class="fields-page" id="bikin-room">
-        <div class="fields-hero"><div class="container"><div class="eyebrow light"><i></i> Pilih lapangan bermain</div><h1>Buat room di<br><em>lapangan favoritmu.</em></h1><p>Temukan lapangan badminton yang sesuai lokasi, tanggal, dan budget bermainmu.</p></div></div>
+       <section class="players-page" id="players">
+         <div class="players-hero"><div class="container"><h1>Temukan player yang<br><em>sefrekuensi denganmu.</em></h1><p>Lihat kemampuan, level, dan statistik pemain sebelum mengajak mereka bermain.</p></div></div>
+         <div class="container players-content">
+           <form class="players-filter" id="players-filter-form"><label><span>⌕ Cari nama player</span><input id="player-search" placeholder="Contoh: Audi"></label><label><span>◉ Level bermain</span><select id="player-level"><option value="">Semua level</option><option value="Pemula">Pemula</option><option value="Menengah">Menengah</option><option value="Jago">Jago</option><option value="Belum dinilai">Belum dinilai</option></select></label><button class="button" type="submit">Cari player <b>⌕</b></button></form>
+           <div class="players-results-heading"><div><p class="eyebrow">Pemain terdaftar</p><h2>Partner main pilihanmu</h2></div><span id="player-count">{{ players|length }} player tersedia</span></div>
+           <div class="player-grid" id="player-grid">{% for player in players %}<article class="player-card" data-name="{{ player.name|lower }}" data-level="{{ player.level }}" data-player='{{ player|tojson }}' tabindex="0" role="button"><div class="player-avatar">{{ player.name[:1]|upper }}</div><div class="player-card-main"><div class="player-card-top"><span class="level-pill">{{ player.level }}</span><span class="player-rating">★ {{ player.rating or '—' }}</span></div><h3>{{ player.name }}</h3><p>Skor kemampuan <strong>{{ '%.2f'|format(player.score) }}</strong></p><div class="player-tags">{% for name, value in player.groups.items() %}{% if loop.index <= 3 %}<span>{{ name }}</span>{% endif %}{% else %}<span>Profil belum dilengkapi</span>{% endfor %}</div></div><span class="player-open">Lihat profil ↗</span></article>{% else %}<div class="players-empty visible">Belum ada player yang terdaftar.</div>{% endfor %}</div><div class="players-empty" id="players-empty">Player yang sesuai belum ditemukan. Coba ubah pencarianmu.</div>
+           <div class="player-detail" id="player-detail" aria-live="polite"></div>
+         </div>
+       </section>
+
+       <section class="fields-page" id="bikin-room">
+          <div class="fields-hero"><div class="container"><h1>Buat room di<br><em>lapangan favoritmu.</em></h1><p>Temukan lapangan badminton yang sesuai lokasi dan nama lapangan yang kamu cari.</p></div></div>
         <div class="container fields-content">
-          <form class="fields-filter" id="fields-filter-form"><label><span>📍 Lokasi</span><input id="court-location" placeholder="Kota atau area"></label><label><span>◷ Tanggal bermain</span><input id="court-date" type="date"></label><button class="button" type="submit">Cari lapangan <b>⌕</b></button></form>
+         <form class="fields-filter" id="fields-filter-form"><label><span>📍 Lokasi</span><input id="court-location" type="text" placeholder="Kota atau area"></label><label><span>⌕ Nama lapangan</span><input id="court-name" type="text" placeholder="Contoh: Gor Sadewa"></label><button class="button" type="submit">Cari lapangan <b>⌕</b></button></form>
           <div class="fields-results-heading"><div><p class="eyebrow">Rekomendasi lapangan</p><h2>Lapangan di dekatmu</h2></div><span id="court-count">{{ courts|length }} lapangan tersedia</span></div>
-          <div class="court-grid" id="court-grid">{% for court in courts %}<article class="court-option" data-name="{{ court.name }}" data-location="{{ court.location|lower }}" data-place="{{ court.location }}" data-address="{{ court.address|default('', true) }}" data-latitude="{{ court.latitude|default('', true) }}" data-longitude="{{ court.longitude|default('', true) }}" data-price="{{ court.price }}" data-description="{{ court.description }}" data-hours="{{ court.hours }}" data-facilities="{{ court.facilities }}" data-courts="{{ court.courts }}" data-google-maps="{{ court.google_maps|default('', true) }}" data-contact="{{ court.contact|default('', true) }}" data-verification="{{ court.verification|default('', true) }}" data-court-details='{{ court.court_details|tojson }}'><div class="court-option-image {{ court.tone }}"><span>BADMIMATE<br><b>COURT</b></span></div><div class="court-option-content"><h3>{{ court.name }}</h3><p>📍 {{ court.location }}</p><div><strong>{{ court.price }}</strong><small>/jam</small></div><a class="button button-small" href="#bikin-room/{{ court.name }}">Lihat detail <b>↗</b></a></div></article>{% endfor %}</div><div class="fields-empty" id="fields-empty">Lapangan yang sesuai belum ditemukan. Coba ubah lokasi pencarian.</div>
-          <div class="field-detail" id="field-detail" aria-live="polite"></div>
+            <div class="court-grid" id="court-grid">{% for court in courts %}<article class="court-option" data-id="{{ court.id|default('', true) }}" data-name="{{ court.name }}" data-location="{{ court.location|lower }}" data-place="{{ court.location }}" data-address="{{ court.address|default('', true) }}" data-latitude="{{ court.latitude|default('', true) }}" data-longitude="{{ court.longitude|default('', true) }}" data-price="{{ court.price }}" data-description="{{ court.description }}" data-hours="{{ court.hours }}" data-facilities="{{ court.facilities }}" data-courts="{{ court.courts }}" data-google-maps="{{ court.google_maps|default('', true) }}" data-contact="{{ court.contact|default('', true) }}" data-verification="{{ court.verification|default('', true) }}" data-photos='{{ court.photos|tojson }}' data-court-details='{{ court.court_details|tojson }}'><div class="court-option-image {{ court.tone }}"><span>BADMIMATE<br><b>COURT</b></span></div><div class="court-option-content"><h3>{{ court.name }}</h3><p>📍 {{ court.location }}</p><div><strong>{{ court.price }}</strong><small>/jam</small></div><a class="button button-small" href="#bikin-room/{{ court.name }}">Lihat detail <b>↗</b></a></div></article>{% endfor %}</div><div class="fields-empty" id="fields-empty">Lapangan yang sesuai belum ditemukan. Coba ubah lokasi pencarian.</div>
+           <div class="field-detail" id="field-detail" aria-live="polite"></div>
         </div>
-      </section>
+       </section>
 
-      <section class="auth-page" id="login">
+        <section class="checkout-page" id="checkout-page" data-user-email="{{ user[2] if user else '' }}" aria-live="polite">
+         <div class="checkout-hero"><div class="container"><a class="checkout-back" href="#bikin-room">← Kembali ke detail lapangan</a><div class="eyebrow light">Buat room baru</div><h1>Siapkan room<br><em>untuk teman mainmu.</em></h1><p>Periksa data penyewa dan jadwal booking sebelum membuat room.</p></div></div>
+         <div class="container checkout-content">
+           <form id="checkout-form" class="checkout-grid">
+             <div class="checkout-main">
+               <section class="checkout-card"><div class="checkout-card-heading"><div><p class="eyebrow">Data penyewa</p><h2>Siapa yang melakukan booking?</h2></div></div><div class="checkout-fields"><label>Nama lengkap<input id="renter-name" required value="{{ user[1] if user else '' }}"></label><label>Nomor ponsel<input id="renter-phone" type="tel" required value="{{ user[3] if user else '' }}"></label><label>Email<input id="renter-email" type="email" required value="{{ user[2] if user else '' }}"></label></div></section>
+                <section class="checkout-card"><p class="eyebrow">Detail room</p><h2>Lengkapi informasi room</h2><div class="checkout-fields"><label>Nama room<input id="new-room-name" required maxlength="60" placeholder="Contoh: Fun match Jumat malam"></label><label>Syarat masuk room<textarea id="new-room-requirement" rows="3" maxlength="180" placeholder="Contoh: Minimal level menengah dan datang tepat waktu"></textarea></label><label>Jumlah orang yang bisa join<input id="new-room-capacity" type="number" min="1" max="100" value="4" required></label><label>Mode bergabung<select id="new-room-mode"><option value="public">Siapa saja bisa join</option><option value="approval">Perlu persetujuan pembuat room</option></select></label></div></section>
+             </div>
+             <aside class="checkout-side"><section class="checkout-card"><p class="eyebrow">Informasi lapangan</p><h2 id="checkout-venue-name">-</h2><p id="checkout-venue-address" class="checkout-muted">-</p></section><section class="checkout-card"><div class="checkout-summary-heading"><div><p class="eyebrow">Jadwal booking</p><h2>Ringkasan jadwal</h2></div><span id="checkout-item-count"></span></div><div id="checkout-schedules" class="checkout-schedules"></div><div class="checkout-total"><span>Total biaya</span><strong id="checkout-total-price">-</strong></div><button class="button checkout-submit" type="submit">Bikin room <b>↗</b></button></section></aside>
+           </form>
+         </div>
+        </section>
+
+        <section class="match-page" id="match-page" aria-live="polite">
+          <div class="match-hero"><div class="container"><a class="checkout-back" href="#rooms">← Kembali ke room</a><div class="eyebrow light">Catat hasil permainan</div><h1>Siapkan<br><em>match-mu.</em></h1><p>Pilih pemain, masukkan poin, lalu beri penilaian setelah pertandingan selesai.</p></div></div>
+          <div class="container match-content"><div id="match-app"></div></div>
+        </section>
+
+       <section class="auth-page" id="login">
        <div class="auth-card">
           <a class="auth-back" href="#beranda">← Kembali ke beranda</a>
          <div class="auth-brand"><span class="brand-mark">●</span> badmi<span>mate</span></div>
@@ -85,9 +119,7 @@
            <label>Email<input type="email" name="email" placeholder="nama@email.com" required></label>
            <label>Password<input type="password" name="password" placeholder="Masukkan password" required></label>
            <button class="button auth-submit" type="submit">Masuk</button>
-           <div class="auth-divider"><span>atau</span></div>
-           <button class="google-button" type="button" id="google-login"><strong>G</strong> Masuk dengan Google</button>
-           <p class="auth-switch">Belum punya akun? <button type="button" data-auth-tab="register">Daftar sekarang</button></p>
+            <p class="auth-switch">Belum punya akun? <button type="button" data-auth-tab="register">Daftar sekarang</button></p>
          </form>
          <form class="auth-form hidden" id="register-form" method="post" action="{{ url_for('register') }}">
            <label>Nama lengkap<input type="text" name="full_name" placeholder="Nama lengkap Anda" required></label>
@@ -99,8 +131,8 @@
            <p class="auth-switch">Sudah punya akun? <button type="button" data-auth-tab="login">Masuk</button></p>
          </form>
        </div>
-     </section>
-  </main>
+      </section>
+   </main>
    <footer><div class="container footer-inner"><a class="brand" href="#beranda"><span class="brand-mark">●</span> badmi<span>mate</span></a><p>Teman main yang tepat, permainan yang lebih hebat.</p><span>© 2026 Badmimate</span></div></footer>
    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
    <script src="{{ url_for('static', filename='script.js') }}"></script>
